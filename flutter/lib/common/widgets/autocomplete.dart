@@ -299,6 +299,9 @@ class AutocompletePeerTileState extends State<AutocompletePeerTile> {
   @override
   Widget build(BuildContext context) {
     final double tileRadius = 5;
+    final idDirection =
+        widget.peer.alias.isEmpty ? TextDirection.ltr : null;
+    final idAlign = widget.peer.alias.isEmpty ? TextAlign.right : null;
     final name =
         '${widget.peer.username}${widget.peer.username.isNotEmpty && widget.peer.hostname.isNotEmpty ? '@' : ''}${widget.peer.hostname}';
     final greyStyle = TextStyle(
@@ -366,6 +369,9 @@ class AutocompletePeerTileState extends State<AutocompletePeerTile> {
                                                       style: Theme.of(context)
                                                           .textTheme
                                                           .titleSmall,
+                                                      textDirection:
+                                                          idDirection,
+                                                      textAlign: idAlign,
                                                     )),
                                                     widget.peer.alias.isNotEmpty
                                                         ? Padding(
