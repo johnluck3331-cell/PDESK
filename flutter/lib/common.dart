@@ -263,11 +263,28 @@ class MyTheme {
   static const Color button = Color(0xFF2563EB);
   static const Color hoverBorder = Color(0xFF999999);
 
+  // Shared control scale. Every surface picks from this ladder so buttons,
+  // inputs, cards and dialogs stay in the same visual family; `PdTokens`
+  // exposes the same values with palette-aware colours for new code.
+  static const double radiusXs = 6;
+  static const double radiusSmall = 10;
+  static const double radiusControl = 12;
+  static const double radiusCard = 14;
+  static const double radiusDialog = 20;
+  static const double radiusLarge = 22;
+  static const double controlHeight = 40;
+  static const double controlHeightSmall = 32;
+  static const EdgeInsets controlPadding = EdgeInsets.symmetric(horizontal: 16);
+  static const TextStyle dialogTitleStyle =
+      TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
+  static const TextStyle dialogContentStyle =
+      TextStyle(fontSize: 14, height: 1.5);
+
   // ListTile
   static const ListTileThemeData listTileTheme = ListTileThemeData(
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.all(
-        Radius.circular(5),
+        Radius.circular(MyTheme.radiusXs),
       ),
     ),
   );
@@ -287,7 +304,7 @@ class MyTheme {
     splashRadius: 0,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.all(
-        Radius.circular(5),
+        Radius.circular(MyTheme.radiusXs),
       ),
     ),
   );
@@ -302,7 +319,7 @@ class MyTheme {
     style: TextButton.styleFrom(
       padding: EdgeInsets.symmetric(horizontal: mobileTextButtonPaddingLR),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8.0),
+        borderRadius: BorderRadius.circular(MyTheme.radiusSmall),
       ),
     ),
   );
@@ -392,7 +409,7 @@ class MyTheme {
       elevation: 15,
       shape: RoundedRectangleBorder(
         borderRadius:
-            BorderRadius.circular((isWindows || isAndroid) ? 14.0 : 18.0),
+            BorderRadius.circular(MyTheme.radiusDialog),
         side: BorderSide(
           width: 1,
           color: (isWindows || isAndroid) ? border : grayBg,
@@ -405,20 +422,22 @@ class MyTheme {
             fillColor: (isWindows || isAndroid) ? Colors.white : grayBg,
             filled: true,
             isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl),
               borderSide: (isWindows || isAndroid)
                   ? BorderSide(color: border)
                   : BorderSide(),
             ),
             enabledBorder: (isWindows || isAndroid)
                 ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(MyTheme.radiusControl),
                     borderSide: BorderSide(color: border))
                 : null,
             focusedBorder: (isWindows || isAndroid)
                 ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(MyTheme.radiusControl),
                     borderSide: BorderSide(color: accent, width: 1.6))
                 : null,
           )
@@ -444,7 +463,7 @@ class MyTheme {
             style: TextButton.styleFrom(
               splashFactory: NoSplash.splashFactory,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18.0),
+                borderRadius: BorderRadius.circular(MyTheme.radiusControl),
               ),
             ),
           )
@@ -452,8 +471,12 @@ class MyTheme {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: MyTheme.accent,
+        minimumSize: (isDesktop || isWebDesktop)
+            ? const Size(0, MyTheme.controlHeight)
+            : null,
+        padding: (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(MyTheme.radiusControl),
         ),
       ),
     ),
@@ -461,8 +484,12 @@ class MyTheme {
       style: OutlinedButton.styleFrom(
         backgroundColor: grayBg,
         foregroundColor: Colors.black87,
+        minimumSize: (isDesktop || isWebDesktop)
+            ? const Size(0, MyTheme.controlHeight)
+            : null,
+        padding: (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(MyTheme.radiusControl),
         ),
       ),
     ),
@@ -482,7 +509,7 @@ class MyTheme {
               color: (isDesktop || isWebDesktop)
                   ? Color(0xFFECECEC)
                   : Colors.transparent),
-          borderRadius: BorderRadius.all(Radius.circular(8.0)),
+          borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
         )),
   ).copyWith(
     extensions: <ThemeExtension<dynamic>>[
@@ -507,7 +534,7 @@ class MyTheme {
       elevation: 15,
       shape: RoundedRectangleBorder(
         borderRadius:
-            BorderRadius.circular((isWindows || isAndroid) ? 14.0 : 18.0),
+            BorderRadius.circular(MyTheme.radiusDialog),
         side: BorderSide(
           width: 1,
           color:
@@ -523,20 +550,22 @@ class MyTheme {
                 : Color(0xFF24252B),
             filled: true,
             isDense: true,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl),
               borderSide: (isWindows || isAndroid)
                   ? BorderSide(color: Color(0xFF262C38))
                   : BorderSide(),
             ),
             enabledBorder: (isWindows || isAndroid)
                 ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(MyTheme.radiusControl),
                     borderSide: BorderSide(color: Color(0xFF262C38)))
                 : null,
             focusedBorder: (isWindows || isAndroid)
                 ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(MyTheme.radiusControl),
                     borderSide:
                         BorderSide(color: Color(0xFF5B8DEF), width: 1.6))
                 : null,
@@ -569,7 +598,7 @@ class MyTheme {
               disabledForegroundColor: Colors.white70,
               foregroundColor: Colors.white70,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18.0),
+                borderRadius: BorderRadius.circular(MyTheme.radiusControl),
               ),
             ),
           )
@@ -580,8 +609,12 @@ class MyTheme {
         foregroundColor: Colors.white,
         disabledForegroundColor: Colors.white70,
         disabledBackgroundColor: Colors.white10,
+        minimumSize: (isDesktop || isWebDesktop)
+            ? const Size(0, MyTheme.controlHeight)
+            : null,
+        padding: (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(MyTheme.radiusControl),
         ),
       ),
     ),
@@ -591,8 +624,12 @@ class MyTheme {
         side: BorderSide(color: Colors.white12, width: 0.5),
         disabledForegroundColor: Colors.white70,
         foregroundColor: Colors.white70,
+        minimumSize: (isDesktop || isWebDesktop)
+            ? const Size(0, MyTheme.controlHeight)
+            : null,
+        padding: (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10.0),
+          borderRadius: BorderRadius.circular(MyTheme.radiusControl),
         ),
       ),
     ),
@@ -611,7 +648,7 @@ class MyTheme {
     popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(
       side: BorderSide(color: Colors.white24),
-      borderRadius: BorderRadius.all(Radius.circular(8.0)),
+      borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
     )),
   ).copyWith(
     extensions: <ThemeExtension<dynamic>>[
@@ -636,7 +673,7 @@ class MyTheme {
     const line = Color(0xFFE2DED3);
     const gold = Color(0xFFB8925A);
     OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(MyTheme.radiusControl),
         borderSide: BorderSide(color: c, width: w));
     WidgetStateProperty<Color?> tealWhenOn([double alpha = 1]) =>
         WidgetStateProperty.resolveWith((s) =>
@@ -656,7 +693,7 @@ class MyTheme {
       dialogTheme: base.dialogTheme.copyWith(
         elevation: 12,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(MyTheme.radiusDialog),
           side: const BorderSide(color: line),
         ),
       ),
@@ -665,6 +702,8 @@ class MyTheme {
               fillColor: Colors.white,
               filled: true,
               isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               border: ob(line),
               enabledBorder: ob(line),
               focusedBorder: ob(teal, 1.6),
@@ -675,8 +714,27 @@ class MyTheme {
           backgroundColor: teal,
           foregroundColor: Colors.white,
           elevation: 0,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: sunken,
+          foregroundColor: ink,
+          side: const BorderSide(color: line),
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -1180,6 +1238,10 @@ class CustomAlertDialog extends StatelessWidget {
     });
     bool tabTapped = false;
     if (isAndroid) gFFI.invokeMethod("enable_soft_keyboard", true);
+    final titleStyle = MyTheme.dialogTitleStyle.copyWith(
+        color: Theme.of(context).textTheme.titleLarge?.color);
+    final contentStyle = MyTheme.dialogContentStyle.copyWith(
+        color: Theme.of(context).textTheme.bodyMedium?.color);
 
     return FocusScope(
       node: scopeNode,
@@ -1208,6 +1270,8 @@ class CustomAlertDialog extends StatelessWidget {
       child: AlertDialog(
           scrollable: true,
           title: title,
+          titleTextStyle: titleStyle,
+          contentTextStyle: contentStyle,
           content: ConstrainedBox(
             constraints: contentBoxConstraints,
             child: content,
@@ -1228,7 +1292,7 @@ Widget createDialogContent(String text) {
 
   // Early return: no link, use default theme color
   if (!hasLink) {
-    return SelectableText(text, style: const TextStyle(fontSize: 15));
+    return SelectableText(text, style: MyTheme.dialogContentStyle);
   }
 
   final List<TextSpan> spans = [];
@@ -1260,7 +1324,7 @@ Widget createDialogContent(String text) {
 
   return SelectableText.rich(
     TextSpan(
-      style: const TextStyle(fontSize: 15),
+      style: MyTheme.dialogContentStyle,
       children: spans,
     ),
   );
@@ -3094,27 +3158,40 @@ Widget dialogButton(String text,
     TextStyle? style,
     ButtonStyle? buttonStyle}) {
   if (isDesktop || isWebDesktop) {
+    final shape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(MyTheme.radiusControl));
+    const minimumSize = Size(0, MyTheme.controlHeight);
+    const padding = EdgeInsets.symmetric(horizontal: 16);
     if (isOutline) {
+      final base = OutlinedButton.styleFrom(
+          shape: shape, minimumSize: minimumSize, padding: padding);
       return icon == null
           ? OutlinedButton(
+              style: base.merge(buttonStyle),
               onPressed: onPressed,
               child: Text(translate(text), style: style),
             )
           : OutlinedButton.icon(
               icon: icon,
+              style: base.merge(buttonStyle),
               onPressed: onPressed,
               label: Text(translate(text), style: style),
             );
     } else {
+      final base = ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: shape,
+          minimumSize: minimumSize,
+          padding: padding);
       return icon == null
           ? ElevatedButton(
-              style: ElevatedButton.styleFrom(elevation: 0).merge(buttonStyle),
+              style: base.merge(buttonStyle),
               onPressed: onPressed,
               child: Text(translate(text), style: style),
             )
           : ElevatedButton.icon(
               icon: icon,
-              style: ElevatedButton.styleFrom(elevation: 0).merge(buttonStyle),
+              style: base.merge(buttonStyle),
               onPressed: onPressed,
               label: Text(translate(text), style: style),
             );

@@ -25,6 +25,7 @@ import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import '../widgets/parsidesk_brand.dart';
 import '../widgets/popup_menu.dart';
 
 /// status of location bar
@@ -199,10 +200,9 @@ class _FileManagerPageState extends State<FileManagerPage>
   Widget generateCard(Widget child) {
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.all(
-          Radius.circular(15.0),
-        ),
+        color: PdTokens.surface(context),
+        border: Border.all(color: PdTokens.border(context)),
+        borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
       ),
       child: child,
     );
@@ -267,11 +267,10 @@ class _FileManagerPageState extends State<FileManagerPage>
                               Tooltip(
                                 waitDuration: Duration(milliseconds: 500),
                                 message: status,
-                                child: Text(status,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: MyTheme.darkGray,
-                                    )).marginOnly(top: 6),
+                                child: Text(
+                                  status,
+                                  style: PdTokens.caption(context),
+                                ).marginOnly(top: 6),
                               ),
                               Offstage(
                                 offstage: item.type != JobType.transfer ||
@@ -299,11 +298,10 @@ class _FileManagerPageState extends State<FileManagerPage>
                                                 TextSpan(
                                                   text:
                                                       ' ${readableFileSize(item.speed)}/s',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w300,
-                                                    color: MyTheme.darkGray,
-                                                  ),
+                                                  style: PdTokens.caption(context)
+                                                      .copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w300),
                                                 ),
                                             ],
                                           ),
@@ -311,9 +309,10 @@ class _FileManagerPageState extends State<FileManagerPage>
                                       ),
                                     ),
                                   ),
-                                  barRadius: Radius.circular(15),
+                                  barRadius:
+                                      Radius.circular(PdTokens.radiusPill),
                                   percent: item.percent,
-                                  progressColor: MyTheme.accent,
+                                  progressColor: PdTokens.accent(context),
                                   backgroundColor: Theme.of(context).hoverColor,
                                   lineHeight: kDesktopFileTransferRowHeight,
                                 ).paddingSymmetric(vertical: 8),
@@ -477,8 +476,8 @@ class _FileManagerViewState extends State<FileManagerView> {
   Widget build(BuildContext context) {
     _handleColumnPorportions();
     return Container(
-      margin: const EdgeInsets.all(16.0),
-      padding: const EdgeInsets.all(8.0),
+      margin: const EdgeInsets.all(PdTokens.space16),
+      padding: const EdgeInsets.all(PdTokens.space8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -561,10 +560,11 @@ class _FileManagerViewState extends State<FileManagerView> {
                           width: 50,
                           height: 50,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.all(Radius.circular(8)),
-                            color: MyTheme.accent,
+                            borderRadius: BorderRadius.all(
+                                Radius.circular(PdTokens.radiusSmall)),
+                            color: PdTokens.accent(context),
                           ),
-                          padding: EdgeInsets.all(8.0),
+                          padding: const EdgeInsets.all(PdTokens.space8),
                           child: FutureBuilder<String>(
                               future: bind.sessionGetPlatform(
                                   sessionId: _ffi.sessionId,
@@ -583,7 +583,8 @@ class _FileManagerViewState extends State<FileManagerView> {
                               })),
                       Text(isLocal
                               ? translate("Local Computer")
-                              : translate("Remote Computer"))
+                              : translate("Remote Computer"),
+                          style: PdTokens.sectionTitle(context))
                           .marginOnly(left: 8.0)
                     ],
                   ),

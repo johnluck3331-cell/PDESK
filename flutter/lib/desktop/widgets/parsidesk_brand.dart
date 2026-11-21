@@ -5,28 +5,94 @@ import 'package:url_launcher/url_launcher.dart';
 
 bool _dark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-// Windows design tokens for the ParsiDesk interface.
+// Design tokens for the ParsiDesk interface. New surfaces should take spacing,
+// radii, control heights and type from this ladder instead of local numbers.
 class PdTokens {
-  static const double radius = 14;
-  static const double radiusSmall = 10;
+  // Radii: 6 (chips), 10 (small controls), 12 (buttons/inputs), 14 (cards),
+  // 22 (hero/peer cards), 999 (pills).
+  static const double radiusXs = MyTheme.radiusXs;
+  static const double radiusSmall = MyTheme.radiusSmall;
+  static const double radiusControl = MyTheme.radiusControl;
+  static const double radius = MyTheme.radiusCard;
+  static const double radiusLarge = MyTheme.radiusLarge;
+  static const double radiusPill = 999;
+
+  // Spacing scale.
+  static const double space2 = 2;
+  static const double space4 = 4;
+  static const double space6 = 6;
+  static const double space8 = 8;
+  static const double space12 = 12;
+  static const double space16 = 16;
+  static const double space20 = 20;
+  static const double space24 = 24;
+  static const double space32 = 32;
+
+  // Control heights.
+  static const double controlHeightSmall = MyTheme.controlHeightSmall;
+  static const double controlHeight = MyTheme.controlHeight;
+  static const double controlHeightLarge = 48;
+
+  // The Pardis palette is the only theme whose primary is teal; reading it
+  // from the active theme avoids an FFI option lookup in every card build.
+  static bool isPardis(BuildContext c) =>
+      Theme.of(c).colorScheme.primary == const Color(0xFF12807A);
+
+  static double cardRadius(BuildContext c) =>
+      isPardis(c) ? radiusLarge : radius;
 
   static Color surface(BuildContext c) =>
       _dark(c) ? const Color(0xFF171B23) : Colors.white;
+  static Color subtle(BuildContext c) => _dark(c)
+      ? const Color(0xFF1F2530)
+      : isPardis(c)
+          ? const Color(0xFFEFECE4)
+          : const Color(0xFFF1F5F9);
   static Color border(BuildContext c) => _dark(c)
       ? const Color(0xFF262C38)
-      : MyTheme.isPardis
+      : isPardis(c)
           ? const Color(0xFFE2DED3)
           : const Color(0xFFE5E9F0);
   static Color muted(BuildContext c) => _dark(c)
       ? const Color(0xFF9AA4B5)
-      : MyTheme.isPardis
+      : isPardis(c)
           ? const Color(0xFF5F7078)
           : const Color(0xFF64748B);
   static Color accent(BuildContext c) => _dark(c)
       ? const Color(0xFF5B8DEF)
-      : MyTheme.isPardis
+      : isPardis(c)
           ? const Color(0xFF12807A)
           : MyTheme.accent;
+  static Color success(BuildContext c) =>
+      _dark(c) ? const Color(0xFF34D399) : const Color(0xFF12805C);
+  static Color warning(BuildContext c) =>
+      _dark(c) ? const Color(0xFFFBBF24) : const Color(0xFFB7791F);
+  static Color danger(BuildContext c) =>
+      _dark(c) ? const Color(0xFFF87171) : const Color(0xFFC0392B);
+
+  // Type scale. 20/16/14/12 covers page titles, section titles, body and
+  // captions; everything else is a deliberate variant of one of these.
+  static TextStyle pageTitle(BuildContext c) => TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      color: Theme.of(c).textTheme.titleLarge?.color);
+  static TextStyle sectionTitle(BuildContext c) => TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      color: Theme.of(c).textTheme.titleLarge?.color);
+  static TextStyle body(BuildContext c) => TextStyle(
+      fontSize: 14,
+      height: 1.5,
+      color: Theme.of(c).textTheme.bodyMedium?.color);
+  static TextStyle bodyMuted(BuildContext c) =>
+      body(c).copyWith(color: muted(c));
+  static TextStyle caption(BuildContext c) =>
+      TextStyle(fontSize: 12, height: 1.4, color: muted(c));
+  static TextStyle label(BuildContext c) => TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.2,
+      color: muted(c));
 }
 
 // Rounded neutral surface used for the ID, password and brand blocks.
@@ -37,8 +103,10 @@ class PdCard extends StatelessWidget {
   const PdCard(
       {super.key,
       required this.child,
-      this.padding = const EdgeInsets.fromLTRB(14, 10, 10, 10),
-      this.margin = const EdgeInsets.fromLTRB(14, 6, 14, 6)});
+      this.padding = const EdgeInsets.fromLTRB(PdTokens.space16,
+          PdTokens.space12, PdTokens.space12, PdTokens.space12),
+      this.margin = const EdgeInsets.fromLTRB(PdTokens.space16,
+          PdTokens.space8, PdTokens.space16, PdTokens.space8)});
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +115,9 @@ class PdCard extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: PdTokens.surface(context),
-        borderRadius:
-            BorderRadius.circular(MyTheme.isPardis ? 22 : PdTokens.radius),
+        borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
         border: Border.all(color: PdTokens.border(context)),
-        boxShadow: MyTheme.isPardis
+        boxShadow: PdTokens.isPardis(context)
             ? const [
                 BoxShadow(
                     color: Color(0x1214232A),

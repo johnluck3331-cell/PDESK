@@ -293,7 +293,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("android-logs-folder-tip", "Choose Android → media to store log files."),
         ("Made by Parsipol", "Made by Parsipol"),
         ("Usage guide", "Usage guide"),
-        ("license_notice", "ParsiDesk is free software released under the AGPL-3.0 license. Contact Parsipol (Parsipol.com) to receive the source code."),
+        ("license_notice", "This software is the result of the effort and innovation of Parsipol, and all rights are reserved by the company."),
         ("About RustDesk", "About ParsiDesk"),
         ("Keep RustDesk background service", "Keep ParsiDesk background service"),
         ("RustDesk cannot reach the desktop session on the remote device, check that a desktop session is running and that RustDesk can use it", "ParsiDesk cannot reach the desktop session on the remote device, check that a desktop session is running and that ParsiDesk can use it"),

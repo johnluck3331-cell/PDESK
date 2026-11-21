@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
 import '../../desktop/widgets/parsidesk_brand.dart';
+import '../../common/widgets/pd_components.dart';
 import '../../common/widgets/network_help.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
@@ -1242,9 +1243,7 @@ void showAbout(OverlayDialogManager dialogManager) async {
         Text('${translate('Version')}: $version'),
         const Text('ParsiDesk ساخته‌شده توسط پارسیپل (Parsipol.com)'),
         SizedBox(
-            width: 260,
-            child: Text(translate('license_notice'),
-                style: const TextStyle(fontSize: 12))),
+            width: 260, child: PdLicenseNotice(message: 'license_notice')),
         InkWell(
             onTap: () async {
               const url = 'https://desk.parsipol.com';

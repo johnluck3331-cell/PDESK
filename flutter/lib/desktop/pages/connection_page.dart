@@ -88,8 +88,8 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                         color: stopped || status == SvcStatus.connecting
                             ? kColorWarn
                             : status == SvcStatus.ready
-                                ? const Color(0xFF32BEA6)
-                                : const Color(0xFFE04F5F)),
+                                ? PdTokens.success(context)
+                                : PdTokens.danger(context)),
                   ),
                   const SizedBox(width: 10),
                   Expanded(child: _buildConnStatusMsg()),
@@ -168,8 +168,8 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                         stateGlobal.svcStatus.value == SvcStatus.connecting
                     ? kColorWarn
                     : (stateGlobal.svcStatus.value == SvcStatus.ready
-                        ? Color.fromARGB(255, 50, 190, 166)
-                        : Color.fromARGB(255, 224, 79, 95)),
+                        ? PdTokens.success(context)
+                        : PdTokens.danger(context)),
               ),
             ).marginSymmetric(horizontal: em),
             Container(
@@ -392,7 +392,7 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   InputDecoration _winIdDecoration(BuildContext context) {
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(PdTokens.radiusControl),
         borderSide: BorderSide(color: color, width: width));
     return InputDecoration(
       filled: true,
@@ -427,7 +427,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(
-                                  MyTheme.isPardis ? 25 : 12)),
+                                  PdTokens.radiusControl)),
                           textStyle: const TextStyle(
                               fontSize: 15, fontWeight: FontWeight.w600))
                       : null,
@@ -447,7 +447,8 @@ class _ConnectionPageState extends State<ConnectionPage>
                       color: isWindows
                           ? PdTokens.border(context)
                           : Theme.of(context).dividerColor),
-                  borderRadius: BorderRadius.circular(isWindows ? 12 : 8),
+                  borderRadius: BorderRadius.circular(
+                      isWindows ? PdTokens.radiusControl : PdTokens.radiusXs),
                 ),
                 child: SizedBox.expand(
                   child: StatefulBuilder(

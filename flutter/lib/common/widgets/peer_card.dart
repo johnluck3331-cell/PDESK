@@ -14,6 +14,7 @@ import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
+import '../../desktop/widgets/parsidesk_brand.dart';
 import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
 
@@ -48,8 +49,8 @@ class _PeerCard extends StatefulWidget {
 class _PeerCardState extends State<_PeerCard>
     with AutomaticKeepAliveClientMixin {
   var _menuPos = RelativeRect.fill;
-  final double _cardRadius = 16;
-  final double _tileRadius = 5;
+  double get _cardRadius => PdTokens.cardRadius(context);
+  final double _tileRadius = PdTokens.radiusXs;
   final double _borderWidth = 2;
 
   @override

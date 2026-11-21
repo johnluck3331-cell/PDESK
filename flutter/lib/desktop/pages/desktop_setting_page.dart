@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
+import 'package:flutter_hbb/common/widgets/pd_components.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
@@ -40,8 +41,7 @@ const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 15;
-const double _kTitleFontSize = 20;
-const double _kContentFontSize = 15;
+const double _kContentFontSize = 14;
 const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
@@ -329,51 +329,23 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _header(BuildContext context) {
-    final settingsText = Text(
-      translate('Settings'),
-      textAlign: isWindows ? TextAlign.start : TextAlign.left,
-      style: isWindows
-          ? TextStyle(
-              color: Theme.of(context).textTheme.titleLarge?.color,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            )
-          : const TextStyle(
-              color: _accentColor,
-              fontSize: _kTitleFontSize,
-              fontWeight: FontWeight.w400,
-            ),
-    );
-    return Row(
-      children: [
-        if (isWeb)
-          IconButton(
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              }
-            },
-            icon: Icon(Icons.arrow_back),
-          ).marginOnly(left: 5),
-        if (isWeb)
-          SizedBox(
-            height: 62,
-            child: Align(
-              alignment: Alignment.center,
-              child: settingsText,
-            ),
-          ).marginOnly(left: 20),
-        if (!isWeb)
-          SizedBox(
-            height: isWindows ? 64 : 62,
-            child: isWindows
-                ? Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: settingsText)
-                : settingsText,
-          ).marginOnly(left: isWindows ? 22 : 20, top: isWindows ? 6 : 10),
-        const Spacer(),
-      ],
+    return SizedBox(
+      height: isWindows ? 64 : 62,
+      child: PdPageHeader(
+        title: 'Settings',
+        padding: EdgeInsets.fromLTRB(
+            isWindows ? 22 : 20, isWindows ? 6 : 10, 12, 0),
+        leading: isWeb
+            ? IconButton(
+                onPressed: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  }
+                },
+                icon: const Icon(Icons.arrow_back),
+              )
+            : null,
+      ),
     );
   }
 
@@ -2750,33 +2722,9 @@ class _AboutState extends State<_About> {
                     translate('Website'),
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
-                  border: Border.all(color: PdTokens.border(context)),
-                ),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
-                child: SelectionArea(
-                    child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      translate('license_notice'),
-                      style: TextStyle(
-                          fontSize: 12, color: PdTokens.muted(context)),
-                    ),
-                    Text(
-                      license,
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                          fontSize: 9,
-                          height: 1.3,
-                          color: PdTokens.muted(context).withOpacity(0.7)),
-                    ).marginOnly(top: 10),
-                  ],
-                )),
+              PdLicenseNotice(
+                message: 'license_notice',
+                licenseText: license,
               ).marginSymmetric(vertical: 4.0)
             ],
           ).marginOnly(left: _kContentHMargin)
@@ -2951,30 +2899,9 @@ Widget _winAbout(BuildContext context, String license, String buildDate,
                     'https://parsipol.com'),
               ]),
               const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
-                  border: Border.all(color: PdTokens.border(context)),
-                ),
-                child: SelectionArea(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(translate('license_notice'),
-                          style: TextStyle(fontSize: 12, color: muted)),
-                      Text(
-                        license,
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(
-                            fontSize: 9,
-                            height: 1.3,
-                            color: muted.withOpacity(0.7)),
-                      ).marginOnly(top: 10),
-                    ],
-                  ),
-                ),
+              PdLicenseNotice(
+                message: 'license_notice',
+                licenseText: license,
               ),
             ],
           ),
@@ -2998,44 +2925,25 @@ Widget _Card(
       Flexible(
         child: SizedBox(
           width: _kCardFixedWidth,
-          child: Card(
-            elevation: isWindows ? 0 : null,
-            shape: isWindows
-                ? RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(PdTokens.radius),
-                    side: BorderSide(
-                        color: (MyTheme.currentThemeMode() == ThemeMode.dark)
-                            ? const Color(0xFF262C38)
-                            : const Color(0xFFE5E9F0)))
-                : null,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: TextStyle(
-                        fontSize: isWindows ? 16 : _kTitleFontSize,
-                        fontWeight: isWindows ? FontWeight.w600 : null,
-                      ),
-                    )),
-                    ...?title_suffix
-                  ],
-                ).marginOnly(
-                    left: isWindows ? 18 : _kContentHMargin,
-                    right: isWindows ? 12 : 0,
-                    top: isWindows ? 14 : 10,
-                    bottom: isWindows ? 6 : 10),
-                ...children.map((e) => e.marginOnly(
-                    top: 4, right: isWindows ? 18 : _kContentHMargin)),
-              ],
-            ).marginOnly(bottom: isWindows ? 14 : 10),
-          ).marginOnly(
+          child: PdSectionCard(
+            title: title,
+            trailing: title_suffix ?? const <Widget>[],
+            margin: EdgeInsets.only(
               left: isWindows ? 24 : _kCardLeftMargin,
               right: isWindows ? 24 : 0,
-              top: isWindows ? 16 : 15),
+              top: isWindows ? 16 : 15,
+              bottom: isWindows ? 14 : 10,
+            ),
+            titlePadding: EdgeInsets.fromLTRB(
+              isWindows ? 18 : _kContentHMargin,
+              isWindows ? 14 : 10,
+              isWindows ? 12 : 0,
+              isWindows ? 6 : 10,
+            ),
+            contentRightPadding:
+                isWindows ? 18 : _kContentHMargin,
+            children: children,
+          ),
         ),
       ),
     ],
