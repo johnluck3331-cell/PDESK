@@ -122,6 +122,9 @@ pub const FLUTTER_RUNNER_WIN32_WINDOW_CLASS: &'static str = "FLUTTER_RUNNER_WIN3
 pub const EXPLORER_EXE: &'static str = "explorer.exe";
 pub const SET_FOREGROUND_WINDOW: &'static str = "SET_FOREGROUND_WINDOW";
 
+// The update batch replaces files that a stopping service or a scanner can still hold open.
+const UPDATE_COPY_FAILURE_EXIT_CODE: u32 = 0x5253_0011;
+
 const REG_NAME_INSTALL_DESKTOPSHORTCUTS: &str = "DESKTOPSHORTCUTS";
 const REG_NAME_INSTALL_STARTMENUSHORTCUTS: &str = "STARTMENUSHORTCUTS";
 pub const REG_NAME_INSTALL_PRINTER: &str = "PRINTER";
@@ -1529,6 +1532,30 @@ pub fn copy_exe_cmd(src_exe: &str, exe: &str, path: &str) -> ResultType<String> 
         ORIGIN_PROCESS_EXE = win_topmost_window::ORIGIN_PROCESS_EXE,
         broker_exe = win_topmost_window::INJECTED_PROCESS_EXE,
     ))
+}
+
+// XCOPY skips a file another process still holds open and still exits 0, which leaves a
+// half-updated install that relaunches the old version; robocopy retries those files and
+// reports the remaining failures so the update can be reported as failed instead.
+fn copy_update_files_cmd(src_exe: &str, path: &str) -> ResultType<String> {
+    let src_dir = std::path::Path::new(src_exe)
+        .parent()
+        .ok_or(anyhow!("Can't get parent directory of {src_exe}"))?;
+    Ok(format!(
+        "
+        set \"RUSTDESK_UPDATE_COPY_FAILED=\"
+        ROBOCOPY \"{src_dir}\" \"{path}\" /E /R:30 /W:1 /IS /NFL /NDL /NJH /NJS /NP
+        if errorlevel 8 set \"RUSTDESK_UPDATE_COPY_FAILED=1\"
+        copy /Y \"{ORIGIN_PROCESS_EXE}\" \"{path}\\{broker_exe}\"
+        ",
+        src_dir = src_dir.to_string_lossy(),
+        ORIGIN_PROCESS_EXE = win_topmost_window::ORIGIN_PROCESS_EXE,
+        broker_exe = win_topmost_window::INJECTED_PROCESS_EXE,
+    ))
+}
+
+fn verify_exe_cmd(src_exe: &str, exe: &str) -> String {
+    format!("fc /b \"{src_exe}\" \"{exe}\" > nul || set \"RUSTDESK_UPDATE_COPY_FAILED=1\"")
 }
 
 #[inline]
@@ -3645,16 +3672,21 @@ taskkill /F /IM {app_name}.exe{filter}
 {reg_cmd}
 {copy_exe}
 {rename_exe}
+{verify_exe}
 {remove_meta_toml}
 {restore_service_cmd}
 {uninstall_printer_cmd}
 {install_printer_cmd}
+{fail_check}
 {sleep}
     ",
         app_name = app_name,
-        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        copy_exe = copy_update_files_cmd(&src_exe, &path)?,
         rename_exe = rename_exe_cmd(&src_exe, &path)?,
+        verify_exe = verify_exe_cmd(&src_exe, &exe),
         remove_meta_toml = remove_meta_toml_cmd(is_msi.unwrap_or(true), &path),
+        fail_check =
+            format!("if defined RUSTDESK_UPDATE_COPY_FAILED exit /b {UPDATE_COPY_FAILURE_EXIT_CODE}"),
         sleep = if debug { "timeout 300" } else { "" },
     );
 
