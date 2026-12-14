@@ -101,7 +101,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
         )
       ],
     ).marginOnly(top: 2, left: 10, right: 10);
-    if (!(isAndroid && MyTheme.isPardis)) return page;
+    if (!(isAndroid && PdTokens.isPardis(context))) return page;
     return Stack(children: [
       const Positioned(
           left: 0,
@@ -151,7 +151,19 @@ class _ConnectionPageState extends State<ConnectionPage> {
         child: Ink(
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.all(Radius.circular(13)),
+            borderRadius: BorderRadius.all(Radius.circular(
+                PdTokens.isPardis(context) ? PdTokens.cardRadius(context) : 13)),
+            border: PdTokens.isPardis(context)
+                ? Border.all(color: PdTokens.border(context))
+                : null,
+            boxShadow: PdTokens.isPardis(context)
+                ? const [
+                    BoxShadow(
+                        color: Color(0x1014232A),
+                        blurRadius: 16,
+                        offset: Offset(0, 5))
+                  ]
+                : null,
           ),
           child: Row(
             children: <Widget>[
@@ -227,26 +239,29 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           _idController.id = text;
                         },
                         textDirection: TextDirection.ltr,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Shabnam',
                           fontWeight: FontWeight.bold,
                           fontSize: 30,
-                          color: MyTheme.idColor,
+                          color: PdTokens.accent(context),
                         ),
                         decoration: InputDecoration(
                           labelText: translate('Remote ID'),
                           // hintText: 'Enter your remote ID',
                           border: InputBorder.none,
-                          helperStyle: const TextStyle(
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                          helperStyle: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
-                            color: MyTheme.darkGray,
+                            color: PdTokens.muted(context),
                           ),
-                          labelStyle: const TextStyle(
+                          labelStyle: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
                             letterSpacing: 0.2,
-                            color: MyTheme.darkGray,
+                            color: PdTokens.muted(context),
                           ),
                         ),
                         inputFormatters: [IDTextInputFormatter()],

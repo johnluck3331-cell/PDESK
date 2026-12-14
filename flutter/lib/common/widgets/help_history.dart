@@ -1,13 +1,16 @@
 // Support history for the network-admin panel: session timing and the History section.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/jalali.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
+import 'package:flutter_hbb/common/widgets/pd_components.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 
 // ------------------------------------------------------------- session timing
@@ -131,9 +134,9 @@ String formatDuration(BuildContext context, int? sec) {
 
 Color waitColor(int? sec) {
   final m = (sec ?? 0) ~/ 60;
-  if (m >= 15) return Colors.redAccent;
-  if (m >= 5) return Colors.orange;
-  return MyTheme.accent;
+  if (m >= 15) return const Color(0xFFC0392B);
+  if (m >= 5) return const Color(0xFFB7791F);
+  return const Color(0xFF12807A);
 }
 
 // ------------------------------------------------------------- history view
@@ -153,6 +156,7 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
   bool _more = false;
   bool _loading = false;
   bool _failed = false;
+  String _filter = 'all'; // 'all' | 'open' | 'with_note' | 'needs_note'
 
   @override
   void initState() {
@@ -202,14 +206,27 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.color?.withOpacity(0.65);
+    final muted = PdTokens.muted(context);
     final f = TehranFormat(_isPersian(context));
+
+    final visible = _items.where((it) {
+      final note = ((it['admin_note'] ?? '') as String).trim();
+      switch (_filter) {
+        case 'open':
+          return it['open'] == true;
+        case 'with_note':
+          return note.isNotEmpty;
+        case 'needs_note':
+          return note.isEmpty;
+        default:
+          return true;
+      }
+    }).toList();
 
     // Entries grouped under one heading per Tehran day.
     final rows = <Widget>[];
     JalaliDate? day;
-    for (final it in _items) {
+    for (final it in visible) {
       final at = parseServerTime(it['accepted_at']);
       if (at == null) continue;
       final d = f.jalaliDay(at);
@@ -229,7 +246,7 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StatsRow(stats: _stats),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         TextField(
           controller: _search,
           onChanged: _onSearch,
@@ -237,39 +254,66 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
             isDense: true,
             prefixIcon: const Icon(Icons.search, size: 20),
             hintText: translate('Search by name, ID, IP, admin or note'),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(PdTokens.radiusControl)),
           ),
         ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final entry in const [
+            ('all', 'All'),
+            ('open', 'In progress'),
+            ('with_note', 'With note'),
+            ('needs_note', 'Needs note'),
+          ])
+            _HistoryFilterPill(
+              label: translate(entry.$2),
+              selected: _filter == entry.$1,
+              onTap: () => setState(() => _filter = entry.$1),
+            ),
+        ]),
         const SizedBox(height: 4),
         Expanded(
-          child: _items.isEmpty
+          child: visible.isEmpty
               ? Center(
                   child: _loading
                       ? const CircularProgressIndicator(strokeWidth: 2)
-                      : Text(
-                          translate(_failed
+                      : PdEmptyState(
+                          icon: _failed
+                              ? Icons.cloud_off_rounded
+                              : _items.isNotEmpty
+                                  ? Icons.filter_list_off_rounded
+                                  : Icons.history_rounded,
+                          message: _failed
                               ? 'Cannot reach the server'
-                              : 'No support sessions yet'),
-                          style: TextStyle(color: muted)))
-              : ListView(
-                  children: [
-                    ...rows,
-                    if (_more)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Center(
-                          child: _loading
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2))
-                              : OutlinedButton(
-                                  onPressed: () => _load(append: true),
-                                  child: Text(translate('Load more'))),
+                              : _items.isNotEmpty
+                                  ? 'No results'
+                                  : 'No support sessions yet',
+                        ))
+              : RefreshIndicator(
+                  color: PdTokens.accent(context),
+                  onRefresh: reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      ...rows,
+                      if (_more)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Center(
+                            child: _loading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
+                                : OutlinedButton(
+                                    onPressed: () => _load(append: true),
+                                    child: Text(translate('Load more'))),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
         ),
       ],
@@ -305,7 +349,9 @@ class _StatsRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700)),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()])),
                     Text(translate(label),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -322,23 +368,25 @@ class _StatsRow extends StatelessWidget {
             ]),
           );
     final open = (stats['open'] as int?) ?? 0;
+    final accent = PdTokens.accent(context);
+    final success = PdTokens.success(context);
+    final gold = const Color(0xFFB8925A);
     final cards = [
-      tile(Icons.today_rounded, 'Today', f.number(stats['today'] ?? 0),
-          Theme.of(context).primaryColor),
+      tile(Icons.today_rounded, 'Today', f.number(stats['today'] ?? 0), accent),
       tile(Icons.date_range_rounded, 'Last 30 days',
-          f.number(stats['month'] ?? 0), Colors.teal),
+          f.number(stats['month'] ?? 0), success),
       tile(
           Icons.hourglass_bottom_rounded,
           'Average wait',
           formatDuration(context, stats['avg_wait_sec'] as int?),
-          const Color(0xFF9D722F)),
+          gold),
       tile(
           open > 0 ? Icons.play_circle_outline : Icons.timer_outlined,
           open > 0 ? 'Sessions in progress' : 'Average session',
           open > 0
               ? f.number(open)
               : formatDuration(context, stats['avg_duration_sec'] as int?),
-          open > 0 ? Colors.green : Theme.of(context).primaryColor),
+          open > 0 ? success : accent),
     ];
     return LayoutBuilder(builder: (context, constraints) {
       final columns = constraints.maxWidth < 600 ? 2 : 4;
@@ -357,8 +405,7 @@ class _HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.color?.withOpacity(0.65);
+    final muted = PdTokens.muted(context);
     const f = TehranFormat(false);
     final at = parseServerTime(item['accepted_at']);
     final name = (item['name'] ?? '') as String;
@@ -366,28 +413,39 @@ class _HistoryTile extends StatelessWidget {
     final note = (item['admin_note'] ?? '') as String;
     final labName = (item['lab_name'] ?? '') as String;
     final labId = item['lab_id'] as int? ?? 0;
+    final radius = BorderRadius.circular(PdTokens.radiusControl);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(12),
+        color: PdTokens.surface(context),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: radius,
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: theme.dividerColor),
+              borderRadius: radius,
+              border: Border.all(color: PdTokens.border(context)),
             ),
             child: Row(children: [
-              SizedBox(
-                width: 48,
+              Container(
+                constraints: const BoxConstraints(minWidth: 52),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: PdTokens.subtle(context),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusXs),
+                ),
                 child: Text(at == null ? '' : f.time(at),
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()])),
               ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -402,7 +460,12 @@ class _HistoryTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textDirection: TextDirection.ltr,
-                        style: TextStyle(fontSize: 12, color: muted)),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: muted,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ])),
                     if (labName.isNotEmpty || labId > 0)
                       Text(
                           '${translate('Lab')}: $labName'
@@ -415,7 +478,7 @@ class _HistoryTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontSize: 12, color: theme.colorScheme.primary)),
+                              fontSize: 12, color: PdTokens.accent(context))),
                   ],
                 ),
               ),
@@ -424,12 +487,15 @@ class _HistoryTile extends StatelessWidget {
                 text: open
                     ? translate('In progress')
                     : formatDuration(context, item['duration_sec'] as int?),
-                color: open ? Colors.green : Colors.indigo,
+                color: open
+                    ? PdTokens.success(context)
+                    : PdTokens.accent(context),
                 icon: open ? Icons.circle : Icons.timer_outlined,
               ),
               const SizedBox(width: 4),
               Icon(note.isEmpty ? Icons.note_add_outlined : Icons.sticky_note_2,
-                  size: 18, color: note.isEmpty ? muted : MyTheme.accent),
+                  size: 18,
+                  color: note.isEmpty ? muted : PdTokens.accent(context)),
             ]),
           ),
         ),
@@ -467,17 +533,20 @@ class _Chip extends StatelessWidget {
 /// Returns the saved note, or null when nothing was saved.
 Future<String?> showHistoryEntryDialog(
     BuildContext context, Map<String, dynamic> item,
-    {bool justEnded = false}) {
+    {bool justEnded = false, bool readOnly = false}) {
   return showDialog<String>(
     context: context,
-    builder: (_) => _HistoryEntryDialog(item: item, justEnded: justEnded),
+    builder: (_) => _HistoryEntryDialog(
+        item: item, justEnded: justEnded, readOnly: readOnly),
   );
 }
 
 class _HistoryEntryDialog extends StatefulWidget {
   final Map<String, dynamic> item;
   final bool justEnded;
-  const _HistoryEntryDialog({required this.item, required this.justEnded});
+  final bool readOnly;
+  const _HistoryEntryDialog(
+      {required this.item, required this.justEnded, this.readOnly = false});
 
   @override
   State<_HistoryEntryDialog> createState() => _HistoryEntryDialogState();
@@ -547,48 +616,92 @@ class _HistoryEntryDialogState extends State<_HistoryEntryDialog> {
                 : (name.isEmpty ? it['id'] as String : name))),
       ]),
       content: SizedBox(
-        width: 480,
+        width: math.min(500.0, MediaQuery.sizeOf(context).width - 48),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.justEnded) row('Device name', name),
-              row('ID', '${it['id']}', ltr: true),
-              row('IP', '${it['ip']}', ltr: true),
-              if (((it['lab_name'] ?? '') as String).isNotEmpty)
-                row('Lab name', '${it['lab_name']}'),
-              if ((it['lab_id'] as int? ?? 0) > 0)
-                row('Lab ID', '${it['lab_id']}', ltr: true),
-              row('Requested at', when('requested_at'), ltr: true),
-              row('Accepted at', when('accepted_at'), ltr: true),
-              row(
-                  'Ended at',
-                  it['open'] == true
-                      ? translate('In progress')
-                      : when('ended_at'), ltr: it['open'] != true),
-              row('Wait time', formatDuration(context, it['wait_sec'] as int?)),
-              row('Session length',
-                  formatDuration(context, it['duration_sec'] as int?)),
-              row('Accepted by', '${it['accepted_by']}', ltr: true),
-              if (requestNote.isNotEmpty) row('User note', requestNote),
-              if (it['had_shot'] == true)
-                row('Screenshot', translate('Sent with the request')),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _note,
-                autofocus: widget.justEnded,
-                minLines: 3,
-                maxLines: 6,
-                maxLength: 1000,
-                decoration: InputDecoration(
-                  labelText: translate('Admin note'),
-                  hintText:
-                      translate('What was the problem and how was it solved?'),
-                  alignLabelWithHint: true,
-                  border: const OutlineInputBorder(),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: PdTokens.subtle(context),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+                  border: Border.all(color: PdTokens.border(context)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.justEnded) row('Device name', name),
+                    row('ID', '${it['id']}', ltr: true),
+                    row('IP', '${it['ip']}', ltr: true),
+                    if (((it['lab_name'] ?? '') as String).isNotEmpty)
+                      row('Lab name', '${it['lab_name']}'),
+                    if ((it['lab_id'] as int? ?? 0) > 0)
+                      row('Lab ID', '${it['lab_id']}', ltr: true),
+                    row('Requested at', when('requested_at'), ltr: true),
+                    row('Accepted at', when('accepted_at'), ltr: true),
+                    row(
+                        'Ended at',
+                        it['open'] == true
+                            ? translate('In progress')
+                            : when('ended_at'),
+                        ltr: it['open'] != true),
+                    row('Wait time',
+                        formatDuration(context, it['wait_sec'] as int?)),
+                    row('Session length',
+                        formatDuration(context, it['duration_sec'] as int?)),
+                    row('Accepted by', '${it['accepted_by']}', ltr: true),
+                    if (requestNote.isNotEmpty) row('User note', requestNote),
+                    if (it['had_shot'] == true)
+                      row('Screenshot', translate('Sent with the request')),
+                  ],
                 ),
               ),
+              const SizedBox(height: 12),
+              if (widget.readOnly)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius:
+                        BorderRadius.circular(PdTokens.radiusControl),
+                    border: Border.all(color: PdTokens.border(context)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(translate('Admin note'),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: muted)),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        _note.text.trim().isEmpty ? '—' : _note.text.trim(),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                TextField(
+                  controller: _note,
+                  autofocus: widget.justEnded,
+                  minLines: 3,
+                  maxLines: 6,
+                  maxLength: 1000,
+                  decoration: InputDecoration(
+                    labelText: translate('Admin note'),
+                    hintText:
+                        translate('What was the problem and how was it solved?'),
+                    alignLabelWithHint: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
               if (noteBy.isNotEmpty)
                 Text(
                     '${translate('Last edited by')} $noteBy · ${when('note_at')}',
@@ -601,10 +714,57 @@ class _HistoryEntryDialogState extends State<_HistoryEntryDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(translate(widget.justEnded ? 'Later' : 'Close'))),
-        ElevatedButton(
-            onPressed: _saving ? null : _save,
-            child: Text(translate('Save note'))),
+        if (!widget.readOnly)
+          ElevatedButton(
+              onPressed: _saving ? null : _save,
+              child: Text(translate('Save note'))),
       ],
+    );
+  }
+}
+
+
+class _HistoryFilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _HistoryFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PdTokens.accent(context);
+    final radius = BorderRadius.circular(PdTokens.radiusPill);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected ? accent : PdTokens.surface(context),
+            borderRadius: radius,
+            border: Border.all(
+                color: selected ? accent : PdTokens.border(context)),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected
+                  ? Colors.white
+                  : Theme.of(context).textTheme.bodyMedium?.color,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

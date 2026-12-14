@@ -295,7 +295,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final outgoingOnly = bind.isOutgoingOnly();
     final incomingOnly = bind.isIncomingOnly();
     final isSuperStaff = StaffAuth.isStaff &&
-        (StaffAuth.helpAdminName.toLowerCase() == HelpApi.superAdmin ||
+        (StaffAuth.isGodAdmin ||
+            StaffAuth.helpAdminName.toLowerCase() == HelpApi.superAdmin ||
             StaffAuth.username.toLowerCase() == HelpApi.superAdmin);
     final customClientSection = CustomSettingsSection(
         child: Column(
@@ -1207,12 +1208,7 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
         setState(() {
           themeChoice = v;
         });
-        if (v == MyTheme.kPalettePardis) {
-          await MyTheme.changePalette(pardis: true);
-        } else {
-          if (MyTheme.isPardis) await MyTheme.changePalette(pardis: false);
-          await MyTheme.changeDarkMode(MyTheme.themeModeFromString(v));
-        }
+        await MyTheme.changeDarkMode(MyTheme.themeModeFromString(v));
         Future.delayed(Duration(milliseconds: 200), close);
       }
     }
@@ -1220,14 +1216,10 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
     final isOptFixed = isOptionFixed(kCommConfKeyTheme);
     return CustomAlertDialog(
       content: Column(children: [
-        getRadio(Text(translate('Light')), 'light', themeChoice,
+        getRadio(Text(translate('Parsipol Theme')), 'light', themeChoice,
             isOptFixed ? null : setTheme),
-        getRadio(Text(translate('Dark')), 'dark', themeChoice,
+        getRadio(Text(translate('Parsipol Dark Theme')), 'dark', themeChoice,
             isOptFixed ? null : setTheme),
-        getRadio(Text(translate('Follow System')), 'system', themeChoice,
-            isOptFixed ? null : setTheme),
-        getRadio(Text(translate('Parsipol Theme')), MyTheme.kPalettePardis,
-            themeChoice, isOptFixed ? null : setTheme)
       ]),
     );
   }, backDismiss: true, clickMaskDismiss: true);

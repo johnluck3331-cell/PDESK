@@ -182,6 +182,34 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
     divider: Colors.black38,
   );
 
+  static final pardis = ColorThemeExtension(
+    border: const Color(0xFFE2DED3),
+    border2: const Color(0xFFD3CEC2),
+    border3: const Color(0x3814232A),
+    highlight: const Color(0xFFEFECE4),
+    drag_indicator: const Color(0xFF5F7078),
+    shadow: const Color(0xFF14232A),
+    errorBannerBg: const Color(0xFFFDEEEB),
+    me: const Color(0xFF12805C),
+    toastBg: const Color(0xD914232A),
+    toastText: Colors.white,
+    divider: const Color(0xFFE2DED3),
+  );
+
+  static final pardisDark = ColorThemeExtension(
+    border: const Color(0xFF233840),
+    border2: const Color(0xFF2F4A54),
+    border3: const Color(0x38EAF1F2),
+    highlight: const Color(0xFF192A31),
+    drag_indicator: const Color(0xFF8FA6AE),
+    shadow: const Color(0xFF050A0C),
+    errorBannerBg: const Color(0xFF3A1B20),
+    me: const Color(0xFF34D399),
+    toastBg: const Color(0xE6192A31),
+    toastText: const Color(0xFFEAF1F2),
+    divider: const Color(0xFF233840),
+  );
+
   static final dark = ColorThemeExtension(
     border: Color(0xFF555555),
     border2: Color(0xFFE5E5E5),
@@ -661,9 +689,8 @@ class MyTheme {
   static const String kPalettePardis = 'pardis';
   static const String kPaletteOption = 'parsidesk-palette';
 
-  // The bright theme is the default; choosing Light, Dark or System stores 'off'.
-  static bool get isPardis =>
-      bind.mainGetLocalOption(key: kPaletteOption) != 'off';
+  // Pardis is the only theme family in ParsiDesk (Light default + dedicated Dark).
+  static bool get isPardis => true;
 
   static ThemeData get pardisTheme {
     const canvas = Color(0xFFF6F4EE);
@@ -690,6 +717,20 @@ class MyTheme {
       colorScheme: const ColorScheme.light(
           primary: teal, secondary: gold, background: sunken),
       textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: canvas,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        shadowColor: Colors.transparent,
+        iconTheme: IconThemeData(color: ink),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: Colors.white,
+        selectedItemColor: teal,
+        unselectedItemColor: Color(0xFF5F7078),
+        elevation: 0,
+      ),
       dialogTheme: base.dialogTheme.copyWith(
         elevation: 12,
         shape: RoundedRectangleBorder(
@@ -697,18 +738,61 @@ class MyTheme {
           side: const BorderSide(color: line),
         ),
       ),
-      inputDecorationTheme: (isDesktop || isWebDesktop)
-          ? InputDecorationTheme(
-              fillColor: Colors.white,
-              filled: true,
-              isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              border: ob(line),
-              enabledBorder: ob(line),
-              focusedBorder: ob(teal, 1.6),
-            )
-          : base.inputDecorationTheme,
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.all(6),
+        thumbColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.dragged)) {
+            return teal;
+          } else if (states.contains(WidgetState.hovered)) {
+            return const Color(0xFF8F887A);
+          } else {
+            return const Color(0xFFC8C2B4);
+          }
+        }),
+        crossAxisMargin: 4,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        fillColor: Colors.white,
+        filled: true,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: ob(line),
+        enabledBorder: ob(line),
+        focusedBorder: ob(teal, 1.6),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: teal,
+          splashFactory: (isDesktop || isWebDesktop)
+              ? NoSplash.splashFactory
+              : null,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MyTheme.radiusControl),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: teal,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: line),
+          borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
+        ),
+      ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: teal,
@@ -743,57 +827,191 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      extensions: <ThemeExtension<dynamic>>[
+        ColorThemeExtension.pardis,
+        TabbarTheme.pardis,
+      ],
     );
   }
 
-  static ThemeData get activeLightTheme => isPardis ? pardisTheme : lightTheme;
+  // Dedicated dark theme derived from the Pardis palette (midnight pine-slate,
+  // luminous Persian teal, and warm gold).
+  static ThemeData get pardisDarkTheme {
+    const canvas = Color(0xFF0D161A);
+    const surface = Color(0xFF132026);
+    const sunken = Color(0xFF192A31);
+    const ink = Color(0xFFEAF1F2);
+    const teal = Color(0xFF2BB5AC);
+    const tealFill = Color(0xFF16958D);
+    const line = Color(0xFF233840);
+    const gold = Color(0xFFD4AE74);
+    OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(MyTheme.radiusControl),
+        borderSide: BorderSide(color: c, width: w));
+    WidgetStateProperty<Color?> tealWhenOn([double alpha = 1]) =>
+        WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? teal.withOpacity(alpha) : null);
+    final base = darkTheme;
+    return base.copyWith(
+      scaffoldBackgroundColor: canvas,
+      cardColor: surface,
+      dialogBackgroundColor: surface,
+      hoverColor: sunken,
+      dividerColor: line,
+      hintColor: const Color(0xFF6F8891),
+      primaryColor: teal,
+      colorScheme: const ColorScheme.dark(
+        primary: teal,
+        secondary: gold,
+        surface: surface,
+        background: sunken,
+      ),
+      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: canvas,
+        foregroundColor: ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        shadowColor: Colors.transparent,
+        iconTheme: IconThemeData(color: ink),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: surface,
+        selectedItemColor: teal,
+        unselectedItemColor: Color(0xFF8FA6AE),
+        elevation: 0,
+      ),
+      dialogTheme: base.dialogTheme.copyWith(
+        backgroundColor: surface,
+        elevation: 12,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MyTheme.radiusDialog),
+          side: const BorderSide(color: line),
+        ),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.all(6),
+        thumbColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.dragged)) {
+            return teal;
+          } else if (states.contains(WidgetState.hovered)) {
+            return const Color(0xFF496975);
+          } else {
+            return const Color(0xFF2E4750);
+          }
+        }),
+        crossAxisMargin: 4,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        fillColor: sunken,
+        filled: true,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: ob(line),
+        enabledBorder: ob(line),
+        focusedBorder: ob(teal, 1.6),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: teal,
+          splashFactory: (isDesktop || isWebDesktop)
+              ? NoSplash.splashFactory
+              : null,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MyTheme.radiusControl),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tealFill,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surface,
+        shape: RoundedRectangleBorder(
+          side: const BorderSide(color: line),
+          borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: tealFill,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: sunken,
+          foregroundColor: ink,
+          side: const BorderSide(color: line),
+          minimumSize: (isDesktop || isWebDesktop)
+              ? const Size(0, MyTheme.controlHeight)
+              : null,
+          padding:
+              (isDesktop || isWebDesktop) ? MyTheme.controlPadding : null,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: tealWhenOn(),
+        trackColor: tealWhenOn(0.35),
+      ),
+      checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
+      radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      extensions: <ThemeExtension<dynamic>>[
+        ColorThemeExtension.pardisDark,
+        TabbarTheme.pardisDark,
+      ],
+    );
+  }
+
+  static ThemeData get activeLightTheme => pardisTheme;
+  static ThemeData get activeDarkTheme => pardisDarkTheme;
 
   static Future<void> changePalette({required bool pardis}) async {
-    await bind.mainSetLocalOption(
-        key: kPaletteOption, value: pardis ? kPalettePardis : 'off');
-    if (pardis) {
-      await changeDarkMode(ThemeMode.light);
-    }
-    Get.changeTheme(activeLightTheme);
+    await changeDarkMode(ThemeMode.light);
   }
 
   static String get themeChoice =>
-      isPardis ? kPalettePardis : getThemeModePreference().toShortString();
+      getThemeModePreference() == ThemeMode.dark ? 'dark' : 'light';
 
   static ThemeMode getThemeModePreference() {
     return themeModeFromString(bind.mainGetLocalOption(key: kCommConfKeyTheme));
   }
 
   static Future<void> changeDarkMode(ThemeMode mode) async {
-    Get.changeThemeMode(mode);
+    final normalized = mode == ThemeMode.dark ? ThemeMode.dark : ThemeMode.light;
+    Get.changeThemeMode(normalized);
     if (desktopType == DesktopType.main || isAndroid || isIOS || isWeb) {
-      if (mode == ThemeMode.system) {
-        await bind.mainSetLocalOption(
-            key: kCommConfKeyTheme, value: defaultOptionTheme);
-      } else {
-        await bind.mainSetLocalOption(
-            key: kCommConfKeyTheme, value: mode.toShortString());
-      }
-      if (!isWeb) await bind.mainChangeTheme(dark: mode.toShortString());
+      await bind.mainSetLocalOption(
+          key: kCommConfKeyTheme, value: normalized.toShortString());
+      if (!isWeb) await bind.mainChangeTheme(dark: normalized.toShortString());
       // Synchronize the window theme of the system.
       updateSystemWindowTheme();
     }
   }
 
-  static ThemeMode currentThemeMode() {
-    if (isPardis) return ThemeMode.light;
-    final preference = getThemeModePreference();
-    if (preference == ThemeMode.system) {
-      if (WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.light) {
-        return ThemeMode.light;
-      } else {
-        return ThemeMode.dark;
-      }
-    } else {
-      return preference;
-    }
-  }
+  static ThemeMode currentThemeMode() => getThemeModePreference();
 
   static ColorThemeExtension color(BuildContext context) {
     return Theme.of(context).extension<ColorThemeExtension>()!;
@@ -804,14 +1022,7 @@ class MyTheme {
   }
 
   static ThemeMode themeModeFromString(String v) {
-    switch (v) {
-      case "light":
-        return ThemeMode.light;
-      case "dark":
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
+    return v == 'dark' ? ThemeMode.dark : ThemeMode.light;
   }
 }
 

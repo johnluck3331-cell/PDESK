@@ -433,6 +433,10 @@ pub struct Connection {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     start_cm_ipc_para: Option<StartCmIpcPara>,
     auto_disconnect_timer: Option<(Instant, u64)>,
+    #[cfg(feature = "flutter")]
+    staff_verified: bool,
+    #[cfg(feature = "flutter")]
+    staff_verified_conn: Option<crate::staff_support::VerifiedStaffConn>,
     authed_conn_id: Option<self::raii::AuthedConnID>,
     file_remove_log_control: FileRemoveLogControl,
     last_supported_encoding: Option<SupportedEncoding>,
@@ -643,6 +647,10 @@ impl Connection {
                 tx_from_cm,
             }),
             auto_disconnect_timer: None,
+            #[cfg(feature = "flutter")]
+            staff_verified: false,
+            #[cfg(feature = "flutter")]
+            staff_verified_conn: None,
             authed_conn_id: None,
             file_remove_log_control: FileRemoveLogControl::new(id),
             last_supported_encoding: None,
@@ -1936,6 +1944,17 @@ impl Connection {
             self.tx_from_authed.clone(),
             self.lr.clone(),
         ));
+        #[cfg(feature = "flutter")]
+        {
+            self.staff_verified_conn =
+                if self.staff_verified && auth_conn_type == AuthConnType::Remote {
+                    Some(crate::staff_support::VerifiedStaffConn::new(
+                        self.inner.id(),
+                    ))
+                } else {
+                    None
+                };
+        }
         self.session_last_recv_time = SESSIONS
             .lock()
             .unwrap()
@@ -2798,6 +2817,10 @@ impl Connection {
         self.terminal = false;
         self.port_forward_address.clear();
         self.terminal_persistent = false;
+        #[cfg(feature = "flutter")]
+        {
+            self.staff_verified = false;
+        }
     }
 
     // Approval and whitelist decisions must stay bound to the same controller identity and
@@ -3078,9 +3101,18 @@ impl Connection {
                     && is_logon();
 
             #[cfg(feature = "flutter")]
+            {
+                if self.is_remote()
+                    && crate::staff_support::verify_login_ticket(&self.lr, &self.hash.challenge)
+                        .await
+                {
+                    self.staff_verified = true;
+                }
+            }
+            #[cfg(feature = "flutter")]
             let staff_approved = password::approve_mode() == ApproveMode::Click
-                && self.is_remote()
-                && crate::staff_support::verify_login_ticket(&self.lr, &self.hash.challenge).await;
+                && self.staff_verified
+                && !lr.password.is_empty();
             #[cfg(not(feature = "flutter"))]
             let staff_approved = false;
 

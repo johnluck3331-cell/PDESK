@@ -3,15 +3,16 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:get/get.dart';
 
 import '../../common.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import 'parsidesk_brand.dart';
 
 const _kSystemInfo = 'system_info';
 const _kFlushDns = 'flush_dns';
@@ -123,7 +124,10 @@ Future<bool> _confirm(FFI ffi, String title, String text) async {
       .show<bool>((setState, close, context) => CustomAlertDialog(
             title: Row(children: [
               Icon(Icons.warning_rounded, color: Colors.orange, size: 28),
-              Flexible(child: Text(translate(title)).paddingOnly(left: 10)),
+              Flexible(
+                  child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 10),
+                      child: Text(translate(title)))),
             ]),
             content: Text(translate(text)),
             actions: [
@@ -146,7 +150,10 @@ void _run(FFI ffi, String action, String title, String okText) {
     if (_isOk(res)) {
       return Row(children: [
         Icon(Icons.check_circle_rounded, color: Colors.green),
-        Flexible(child: Text(translate(okText)).paddingOnly(left: 8)),
+        Flexible(
+            child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Text(translate(okText)))),
       ]);
     }
     return _failureRow(res);
@@ -155,7 +162,10 @@ void _run(FFI ffi, String action, String title, String okText) {
 
 Widget _failureRow(Map<String, dynamic>? res) => Row(children: [
       Icon(Icons.error_rounded, color: Colors.redAccent),
-      Flexible(child: SelectableText(_failureText(res)).paddingOnly(left: 8)),
+      Flexible(
+          child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: SelectableText(_failureText(res)))),
     ]);
 
 void _resultDialog(FFI ffi, String title, Future<Map<String, dynamic>?> future,
@@ -172,9 +182,10 @@ void _resultDialog(FFI ffi, String title, Future<Map<String, dynamic>?> future,
   });
   ffi.dialogManager.show((setState, close, context) {
     update = setState;
+    final clampedWidth = math.min(maxWidth, MediaQuery.sizeOf(context).width - 48);
     return CustomAlertDialog(
       title: Text(translate(title)),
-      contentBoxConstraints: BoxConstraints(maxWidth: maxWidth),
+      contentBoxConstraints: BoxConstraints(maxWidth: clampedWidth),
       content: done
           ? body(result)
           : Row(children: [
@@ -183,8 +194,10 @@ void _resultDialog(FFI ffi, String title, Future<Map<String, dynamic>?> future,
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2)),
               Flexible(
-                  child: Text(translate('Waiting for the remote computer...'))
-                      .paddingOnly(left: 12)),
+                  child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 12),
+                      child:
+                          Text(translate('Waiting for the remote computer...')))),
             ]),
       actions: [
         if (done && extraActions != null) ...extraActions(result),
@@ -284,34 +297,56 @@ class _SystemInfoView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = Theme.of(context).hintColor;
+    final hint = PdTokens.muted(context);
     // Technical values (IPs, builds, names) read left to right.
     Widget ltr(String text, {TextStyle? style}) => Directionality(
         textDirection: TextDirection.ltr,
-        child: SelectableText(text, style: style));
+        child: SelectableText(text,
+            style: (style ?? const TextStyle())
+                .copyWith(fontFeatures: const [FontFeature.tabularFigures()])));
     Widget row(IconData icon, String label, Widget value) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, size: 18, color: hint),
+            Icon(icon, size: 17, color: hint),
             SizedBox(
-                width: 130,
-                child: Text(translate(label), style: TextStyle(color: hint))
-                    .paddingSymmetric(horizontal: 8)),
+                width: 128,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 8),
+                  child: Text(translate(label),
+                      style: TextStyle(fontSize: 13, color: hint)),
+                )),
             Expanded(child: value),
           ]),
+        );
+    Widget card(List<Widget> children) => Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: PdTokens.subtle(context),
+            borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+            border: Border.all(color: PdTokens.border(context)),
+          ),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: children),
         );
     Widget usage(int total, int free) {
       final used = total <= 0 ? 0.0 : (total - free) / total;
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_usage(total, free)),
-        const SizedBox(height: 4),
+        Text(_usage(total, free),
+            style: const TextStyle(
+                fontSize: 13,
+                fontFeatures: [FontFeature.tabularFigures()])),
+        const SizedBox(height: 5),
         ClipRRect(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(4),
           child: LinearProgressIndicator(
             value: used.clamp(0.0, 1.0),
             minHeight: 6,
-            color: used > 0.9 ? Colors.redAccent : MyTheme.accent,
-            backgroundColor: hint.withOpacity(0.2),
+            color: used > 0.9
+                ? PdTokens.danger(context)
+                : PdTokens.accent(context),
+            backgroundColor: PdTokens.border(context),
           ),
         ),
       ]);
@@ -319,42 +354,66 @@ class _SystemInfoView extends StatelessWidget {
 
     final boot = _str(info['boot']);
     final inSafeMode = boot.toLowerCase().contains('fail-safe');
+    final disks = _asList(info['disks']);
+    final networks = _asList(info['networks']);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 460),
       child: SingleChildScrollView(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          row(Icons.computer_rounded, 'Computer name',
-              ltr(_str(info['computer']))),
-          row(Icons.person_rounded, 'Signed-in user', ltr(_str(info['user']))),
-          row(Icons.window_rounded, 'Windows', ltr(_windows(info))),
-          row(
-              Icons.power_settings_new_rounded,
-              'Boot mode',
-              Text(_bootMode(boot),
-                  style: inSafeMode
-                      ? const TextStyle(
-                          color: Colors.orange, fontWeight: FontWeight.bold)
-                      : null)),
-          row(Icons.timer_outlined, 'Uptime',
-              Text(_uptime(_asInt(info['uptime_minutes'])))),
-          row(Icons.memory_rounded, 'Processor',
-              ltr('${_str(info['cpu'])} (${_asInt(info['cores'])})')),
-          row(Icons.storage_rounded, 'Memory',
-              usage(_asInt(info['ram_total']), _asInt(info['ram_free']))),
-          for (final d in _asList(info['disks']))
-            row(Icons.save_rounded, '${translate('Disk')} ${_str(d['name'])}',
-                usage(_asInt(d['total']), _asInt(d['free']))),
-          for (final n in _asList(info['networks']))
+          card([
+            row(Icons.computer_rounded, 'Computer name',
+                ltr(_str(info['computer']))),
+            row(Icons.person_rounded, 'Signed-in user',
+                ltr(_str(info['user']))),
+            row(Icons.window_rounded, 'Windows', ltr(_windows(info))),
             row(
-                Icons.lan_rounded,
-                'Network',
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ltr(_str(n['name']),
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ltr('IP: ${_str(n['ip'])}'),
-                  ltr('${translate('Gateway')}: ${_str(n['gateway'])}'),
-                  ltr('DNS: ${_str(n['dns'])}'),
-                ])),
+                Icons.power_settings_new_rounded,
+                'Boot mode',
+                inSafeMode
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: PdTokens.warning(context).withOpacity(0.14),
+                          borderRadius:
+                              BorderRadius.circular(PdTokens.radiusPill),
+                        ),
+                        child: Text(_bootMode(boot),
+                            style: TextStyle(
+                                color: PdTokens.warning(context),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700)),
+                      )
+                    : Text(_bootMode(boot))),
+            row(Icons.timer_outlined, 'Uptime',
+                Text(_uptime(_asInt(info['uptime_minutes'])))),
+            row(Icons.memory_rounded, 'Processor',
+                ltr('${_str(info['cpu'])} (${_asInt(info['cores'])})')),
+          ]),
+          card([
+            row(Icons.storage_rounded, 'Memory',
+                usage(_asInt(info['ram_total']), _asInt(info['ram_free']))),
+            for (final d in disks)
+              row(Icons.save_rounded, '${translate('Disk')} ${_str(d['name'])}',
+                  usage(_asInt(d['total']), _asInt(d['free']))),
+          ]),
+          if (networks.isNotEmpty)
+            card([
+              for (final n in networks)
+                row(
+                    Icons.lan_rounded,
+                    'Network',
+                    Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ltr(_str(n['name']),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600)),
+                          ltr('IP: ${_str(n['ip'])}'),
+                          ltr('${translate('Gateway')}: ${_str(n['gateway'])}'),
+                          ltr('DNS: ${_str(n['dns'])}'),
+                        ])),
+            ]),
         ]),
       ),
     );

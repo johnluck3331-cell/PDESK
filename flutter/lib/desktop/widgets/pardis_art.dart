@@ -13,46 +13,104 @@ class ParsiDeskBottomArt extends StatefulWidget {
   State<ParsiDeskBottomArt> createState() => _ParsiDeskBottomArtState();
 }
 
+class _HeartbeatCache {
+  Size? size;
+  Path? path;
+  ui.PathMetric? metric;
+  double length = 0;
+
+  void ensure(Size s, double sx, double sy) {
+    if (size == s && path != null && metric != null) return;
+    size = s;
+    final p = Path()
+      ..moveTo(0, 318 * sy)
+      ..lineTo(300 * sx, 318 * sy)
+      ..lineTo(330 * sx, 296 * sy)
+      ..lineTo(366 * sx, 336 * sy)
+      ..lineTo(404 * sx, 270 * sy)
+      ..lineTo(440 * sx, 330 * sy)
+      ..lineTo(468 * sx, 318 * sy)
+      ..lineTo(1200 * sx, 318 * sy);
+    path = p;
+    final m = p.computeMetrics().first;
+    metric = m;
+    length = m.length;
+  }
+}
+
 class _ParsiDeskBottomArtState extends State<ParsiDeskBottomArt>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _loopSeconds = 3600;
   late final AnimationController _c = AnimationController(
       vsync: this, duration: const Duration(seconds: _loopSeconds));
+  final _heartbeatCache = _HeartbeatCache();
+  bool _appActive = true;
+  bool _disableAnimations = false;
 
   @override
   void initState() {
     super.initState();
-    _c.repeat();
+    WidgetsBinding.instance.addObserver(this);
+    _syncAnimation();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _disableAnimations = MediaQuery.of(context).disableAnimations;
+    _syncAnimation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appActive = state == AppLifecycleState.resumed;
+    _syncAnimation();
+  }
+
+  void _syncAnimation() {
+    if (_appActive && !_disableAnimations) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      if (_c.isAnimating) _c.stop();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _c.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.of(context).disableAnimations;
-    if (still && _c.isAnimating) _c.stop();
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return IgnorePointer(
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [Colors.black, Colors.black, Colors.transparent],
-          stops: [0, 0.55, 1],
-        ).createShader(r),
-        child: RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, __) => CustomPaint(
-              painter: _ArtPainter(_c.value * _loopSeconds),
-              size: Size.infinite,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, __) => CustomPaint(
+                painter: _ArtPainter(
+                    _c.value * _loopSeconds, _heartbeatCache, dark: dark),
+                size: Size.infinite,
+              ),
             ),
           ),
-        ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [bg, bg.withOpacity(0)],
+                stops: const [0, 0.45],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -117,7 +175,13 @@ const _bubbles = <List<double>>[
 
 class _ArtPainter extends CustomPainter {
   final double t;
-  _ArtPainter(this.t);
+  final _HeartbeatCache heartbeatCache;
+  final bool dark;
+  _ArtPainter(this.t, this.heartbeatCache, {this.dark = false});
+
+  Color get _pTeal => dark ? const Color(0xFF2BB5AC) : _teal;
+  Color get _pTealLight => dark ? const Color(0xFF1A7F79) : _tealLight;
+  Color get _pGold => dark ? const Color(0xFFD4AE74) : _gold;
 
   static double _ease(double x) => x * x * (3 - 2 * x);
 
@@ -153,15 +217,15 @@ class _ArtPainter extends CustomPainter {
     // liquid layers
     final layer0 = Paint()
       ..shader = ui.Gradient.linear(Offset.zero, Offset(size.width, 0), [
-        _tealLight.withOpacity(0.28),
-        _teal.withOpacity(0.10),
+        _pTealLight.withOpacity(dark ? 0.16 : 0.28),
+        _pTeal.withOpacity(dark ? 0.07 : 0.10),
       ]);
     canvas.drawPath(_wavePath(_waves[0], sx, sy), layer0);
 
     final layer1 = Paint()
       ..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.height), [
-        _teal.withOpacity(0.20),
-        _teal.withOpacity(0.02),
+        _pTeal.withOpacity(dark ? 0.14 : 0.20),
+        _pTeal.withOpacity(0.02),
       ]);
     final mid = _wavePath(_waves[1], sx, sy);
     canvas.drawPath(mid, layer1);
@@ -176,7 +240,7 @@ class _ArtPainter extends CustomPainter {
         Offset(cx + size.width * 0.25, 0),
         [
           Colors.white.withOpacity(0),
-          Colors.white.withOpacity(0.35),
+          Colors.white.withOpacity(dark ? 0.12 : 0.35),
           Colors.white.withOpacity(0),
         ],
         [0, 0.5, 1],
@@ -184,7 +248,8 @@ class _ArtPainter extends CustomPainter {
     canvas.drawPath(mid, sheen);
 
     canvas.drawPath(
-        _wavePath(_waves[2], sx, sy), Paint()..color = _teal.withOpacity(0.10));
+        _wavePath(_waves[2], sx, sy),
+        Paint()..color = _pTeal.withOpacity(dark ? 0.07 : 0.10));
 
     _heartbeat(canvas, size, sx, sy);
     _lattice(canvas, size);
@@ -192,33 +257,26 @@ class _ArtPainter extends CustomPainter {
   }
 
   void _heartbeat(Canvas canvas, Size size, double sx, double sy) {
-    final p = Path()
-      ..moveTo(0, 318 * sy)
-      ..lineTo(300 * sx, 318 * sy)
-      ..lineTo(330 * sx, 296 * sy)
-      ..lineTo(366 * sx, 336 * sy)
-      ..lineTo(404 * sx, 270 * sy)
-      ..lineTo(440 * sx, 330 * sy)
-      ..lineTo(468 * sx, 318 * sy)
-      ..lineTo(1200 * sx, 318 * sy);
+    heartbeatCache.ensure(size, sx, sy);
     final base = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.4
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = _teal.withOpacity(0.16);
-    canvas.drawPath(p, base);
-    final m = p.computeMetrics().first;
-    final pulse = m.length * 0.09;
-    final start = ((t / 6) % 1) * (m.length + pulse) - pulse;
-    final a = start.clamp(0.0, m.length).toDouble();
-    final b = (start + pulse).clamp(0.0, m.length).toDouble();
+      ..color = _pTeal.withOpacity(dark ? 0.20 : 0.16);
+    canvas.drawPath(heartbeatCache.path!, base);
+    final m = heartbeatCache.metric!;
+    final len = heartbeatCache.length;
+    final pulse = len * 0.09;
+    final start = ((t / 6) % 1) * (len + pulse) - pulse;
+    final a = start.clamp(0.0, len).toDouble();
+    final b = (start + pulse).clamp(0.0, len).toDouble();
     if (b > a) {
       canvas.drawPath(
           m.extractPath(a, b),
           base
             ..strokeWidth = 2.8
-            ..color = _teal.withOpacity(0.55));
+            ..color = _pTeal.withOpacity(dark ? 0.65 : 0.55));
     }
   }
 
@@ -232,7 +290,7 @@ class _ArtPainter extends CustomPainter {
     final line = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
-      ..color = _teal.withOpacity(0.22);
+      ..color = _pTeal.withOpacity(dark ? 0.18 : 0.22);
     for (final h in const [
       [300.0, 60.0],
       [360.0, 94.0],
@@ -259,7 +317,7 @@ class _ArtPainter extends CustomPainter {
     ]) {
       final k = (math.sin(t * 2 * math.pi / n[3]) + 1) / 2;
       canvas.drawCircle(Offset(n[0], n[1]), n[2] * (1 + 0.6 * k),
-          Paint()..color = _teal.withOpacity(0.3 + 0.35 * k));
+          Paint()..color = _pTeal.withOpacity((dark ? 0.25 : 0.3) + 0.35 * k));
     }
     canvas.restore();
   }
@@ -278,7 +336,7 @@ class _ArtPainter extends CustomPainter {
                   ? (1 - prog) / 0.2
                   : 1.0) *
           0.9;
-      final ring = i % 3 == 0 ? _gold : _tealLight;
+      final ring = i % 3 == 0 ? _pGold : _pTealLight;
       final c = Offset(x, y);
       canvas.drawCircle(
           c,
@@ -286,8 +344,9 @@ class _ArtPainter extends CustomPainter {
           Paint()
             ..shader =
                 ui.Gradient.radial(c.translate(-r * 0.4, -r * 0.4), r * 1.2, [
-              Colors.white.withOpacity(0.7 * alpha),
-              Colors.white.withOpacity(0),
+              (dark ? _pTeal : Colors.white)
+                  .withOpacity((dark ? 0.22 : 0.7) * alpha),
+              (dark ? _pTeal : Colors.white).withOpacity(0),
             ], [
               0,
               0.6
@@ -298,10 +357,10 @@ class _ArtPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6
-            ..color = ring.withOpacity(alpha));
+            ..color = ring.withOpacity((dark ? 0.55 : 1.0) * alpha));
     }
   }
 
   @override
-  bool shouldRepaint(_ArtPainter old) => old.t != t;
+  bool shouldRepaint(_ArtPainter old) => old.t != t || old.dark != dark;
 }

@@ -21,6 +21,7 @@ class StaffAuth {
   static const _kLabNameOption = 'staff-lab-name';
   static const _kHelpTokenOption = 'staff-help-token';
   static const _kHelpAdminOption = 'staff-help-admin';
+  static const _kGodAdminOption = 'staff-god-admin';
 
   static final loggedIn = false.obs;
   static String username = '';
@@ -32,6 +33,7 @@ class StaffAuth {
   // Help-admin session minted by the server on staff login (no admin password).
   static String helpToken = '';
   static String helpAdminName = '';
+  static bool isGodAdmin = false;
 
   // Presence heartbeat so the super-admin can see who is online and labs can see
   // which staff are available. Staff beat with their help token, labs with Lab ID.
@@ -50,6 +52,7 @@ class StaffAuth {
     labName = bind.mainGetLocalOption(key: _kLabNameOption);
     helpToken = bind.mainGetLocalOption(key: _kHelpTokenOption);
     helpAdminName = bind.mainGetLocalOption(key: _kHelpAdminOption);
+    isGodAdmin = bind.mainGetLocalOption(key: _kGodAdminOption) == 'Y';
     loggedIn.value = username.isNotEmpty;
     if (isLab) _ensureLabOtp();
     if (loggedIn.value) _startPresence();
@@ -133,6 +136,7 @@ class StaffAuth {
         labName = '';
         helpToken = (data['admin_token'] as String?) ?? '';
         helpAdminName = (data['admin_username'] as String?) ?? user;
+        isGodAdmin = data['is_god_admin'] == true;
         await _persist();
         loggedIn.value = true;
         _startPresence();
@@ -167,6 +171,7 @@ class StaffAuth {
         labName = fullName;
         helpToken = '';
         helpAdminName = '';
+        isGodAdmin = false;
         await _persist();
         await _ensureLabOtp();
         loggedIn.value = true;
@@ -190,8 +195,19 @@ class StaffAuth {
     await bind.mainSetLocalOption(key: _kLabNameOption, value: labName);
     await bind.mainSetLocalOption(key: _kHelpTokenOption, value: helpToken);
     await bind.mainSetLocalOption(key: _kHelpAdminOption, value: helpAdminName);
+    await bind.mainSetLocalOption(
+        key: _kGodAdminOption, value: isGodAdmin ? 'Y' : '');
     await bind.mainSetOption(
         key: kOptionStaffLabId, value: mode == 'lab' ? labId : '');
+  }
+
+  static Future<void> syncGodAdmin(bool value) async {
+    if (isGodAdmin == value) return;
+    isGodAdmin = value;
+    try {
+      await bind.mainSetLocalOption(
+          key: _kGodAdminOption, value: isGodAdmin ? 'Y' : '');
+    } catch (_) {}
   }
 
   static Future<void> logout() async {
@@ -204,6 +220,7 @@ class StaffAuth {
     labName = '';
     helpToken = '';
     helpAdminName = '';
+    isGodAdmin = false;
     await _persist();
     loggedIn.value = false;
   }

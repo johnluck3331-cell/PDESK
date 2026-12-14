@@ -105,4 +105,25 @@ void main() {
     expect(find.text('Staff edition'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('pre-login window shows theme toggle and close button',
+      (tester) async {
+    platformFFI.setBindingForTesting(_Binding());
+    tester.view.physicalSize = const Size(900, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    var closed = false;
+    await tester.pumpWidget(MaterialApp(
+      home: StaffLoginPage(onCloseWindow: () => closed = true),
+    ));
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.byIcon(Icons.wb_sunny_rounded), findsWidgets);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pump();
+    expect(closed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

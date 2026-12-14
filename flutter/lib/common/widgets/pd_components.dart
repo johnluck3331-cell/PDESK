@@ -89,11 +89,13 @@ class PdSectionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
         border: Border.all(color: PdTokens.border(context)),
         boxShadow: pardis
-            ? const [
+            ? [
                 BoxShadow(
-                    color: Color(0x1214232A),
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0x3D050A0C)
+                        : const Color(0x1214232A),
                     blurRadius: 24,
-                    offset: Offset(0, 8))
+                    offset: const Offset(0, 8))
               ]
             : null,
       ),

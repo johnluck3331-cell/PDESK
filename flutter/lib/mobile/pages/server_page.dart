@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../common.dart';
 import '../../common/staff_auth.dart';
+import '../../desktop/widgets/parsidesk_brand.dart';
 import '../../common/widgets/dialog.dart';
 import '../../consts.dart';
 import '../../models/platform_model.dart';
@@ -310,22 +311,35 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
   @override
   Widget build(BuildContext context) {
     final isButtonLocked = _countdown > 0;
+    final pardis = PdTokens.isPardis(context);
+    final fg = pardis
+        ? (Theme.of(context).textTheme.bodyMedium?.color ??
+            const Color(0xFF14232A))
+        : Colors.white;
+    final warnColor = pardis ? PdTokens.warning(context) : Colors.white;
 
     return AlertDialog(
       content: ClipRRect(
         borderRadius: BorderRadius.circular(20.0),
         child: SingleChildScrollView(
           child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  Color(0xffe242bc),
-                  Color(0xfff4727c),
-                ],
-              ),
-            ),
+            decoration: pardis
+                ? BoxDecoration(
+                    color: PdTokens.surface(context),
+                    border: Border.all(
+                        color: PdTokens.warning(context).withOpacity(0.35)),
+                    borderRadius: BorderRadius.circular(20.0),
+                  )
+                : BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [
+                        Color(0xffe242bc),
+                        Color(0xfff4727c),
+                      ],
+                    ),
+                  ),
             padding: EdgeInsets.all(25.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -335,13 +349,13 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   children: [
                     Icon(
                       Icons.warning_amber_sharp,
-                      color: Colors.white,
+                      color: warnColor,
                     ),
                     SizedBox(width: 10),
                     Text(
                       translate("Warning"),
                       style: TextStyle(
-                        color: Colors.white,
+                        color: warnColor,
                         fontWeight: FontWeight.bold,
                         fontSize: 20.0,
                       ),
@@ -360,7 +374,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                   translate("scam_title"),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: fg,
                     fontWeight: FontWeight.bold,
                     fontSize: 22.0,
                   ),
@@ -369,8 +383,8 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                 Text(
                   "${translate("scam_text1")}\n\n${translate("scam_text2")}\n",
                   style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                    color: fg,
+                    fontWeight: pardis ? FontWeight.w500 : FontWeight.bold,
                     fontSize: 16.0,
                   ),
                 ),
@@ -387,7 +401,7 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                     Text(
                       translate("Don't show again"),
                       style: TextStyle(
-                        color: Colors.white,
+                        color: fg,
                         fontWeight: FontWeight.bold,
                         fontSize: 15.0,
                       ),
@@ -410,9 +424,11 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                                       key: "show-scam-warning", value: "N");
                                 }
                               },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
-                        ),
+                        style: pardis
+                            ? null
+                            : ElevatedButton.styleFrom(
+                                backgroundColor: Colors.blueAccent,
+                              ),
                         child: Text(
                           isButtonLocked
                               ? "${translate("I Agree")} (${_countdown}s)"
@@ -429,23 +445,38 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                     SizedBox(width: 15),
                     Container(
                       constraints: BoxConstraints(maxWidth: 150),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
-                        ),
-                        child: Text(
-                          translate("Decline"),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.0,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
+                      child: pardis
+                          ? OutlinedButton(
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                              },
+                              child: Text(
+                                translate("Decline"),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.0,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            )
+                          : ElevatedButton(
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.blueAccent,
+                              ),
+                              child: Text(
+                                translate("Decline"),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.0,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                     ),
                   ],
                 ),

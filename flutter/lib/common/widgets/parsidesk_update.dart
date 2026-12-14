@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,11 +24,19 @@ void triggerParsideskUpdateNotification(String updateUrl) {
 
 Future<void> showParsideskUpdateDialog() async {
   final version = bind.mainGetNewVersion();
+  var current = '';
+  try {
+    current = await bind.mainGetVersion();
+  } catch (_) {}
+  final badgeText = current.isNotEmpty && version.isNotEmpty && current != version
+      ? '$current → $version'
+      : version;
   gFFI.dialogManager.dismissAll();
   await gFFI.dialogManager.show((setState, close, context) {
+    final accent = PdTokens.accent(context);
     return CustomAlertDialog(
       title: Row(children: [
-        const Icon(Icons.system_update_alt, color: MyTheme.accent),
+        Icon(Icons.system_update_alt, color: accent),
         const SizedBox(width: 10),
         Expanded(child: Text(translate('Update available'))),
       ]),
@@ -36,19 +45,23 @@ Future<void> showParsideskUpdateDialog() async {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(translate('A new version is ready to download and install.')),
-          if (version.isNotEmpty) ...[
+          if (badgeText.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
               padding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
-                color: MyTheme.accent.withOpacity(0.1),
+                color: accent.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                version,
-                style: const TextStyle(
-                    color: MyTheme.accent, fontWeight: FontWeight.bold),
+                badgeText,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.bold,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ],
@@ -128,7 +141,7 @@ void _showParsideskUpdateError(String error) {
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
       title: Row(children: [
-        const Icon(Icons.error_outline, color: Colors.redAccent),
+        Icon(Icons.error_outline, color: PdTokens.danger(context)),
         const SizedBox(width: 10),
         Expanded(child: Text(translate('Error'))),
       ]),
@@ -142,8 +155,8 @@ void _showParsideskUpdateError(String error) {
             const SizedBox(height: 10),
             SelectionArea(
               child: Text(error,
-                  style: const TextStyle(
-                      fontSize: 12, color: MyTheme.darkGray)),
+                  style: TextStyle(
+                      fontSize: 12, color: PdTokens.muted(context))),
             ),
           ],
         ],
@@ -174,26 +187,52 @@ class ParsideskUpdateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final version = bind.mainGetNewVersion();
     final isWide = isDesktop || isWebDesktop;
+    final accent = PdTokens.accent(context);
+    final secondary =
+        PdTokens.isPardis(context) ? const Color(0xFFB8925A) : _kCyan;
     final icon = Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: MyTheme.accent.withOpacity(0.15),
+        color: accent.withOpacity(0.14),
         shape: BoxShape.circle,
       ),
-      child: const Icon(Icons.system_update_alt,
-          color: MyTheme.accent, size: 22),
+      child: Icon(Icons.system_update_alt, color: accent, size: 22),
     );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(translate('Update available'),
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 2),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(translate('Update available'),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (version.isNotEmpty)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+                ),
+                child: Text(
+                  version,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: accent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 3),
         Text(
-          version.isEmpty
-              ? translate('A new version is available.')
-              : '${translate('A new version is available.')} ($version)',
+          translate('A new version is available.'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
@@ -202,11 +241,11 @@ class ParsideskUpdateCard extends StatelessWidget {
       onPressed: () => startParsideskUpdate(),
       style: ElevatedButton.styleFrom(
         elevation: 0,
-        backgroundColor: MyTheme.accent,
+        backgroundColor: accent,
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(PdTokens.radiusSmall)),
       ),
       child: Text(translate('Update now')),
     );
@@ -215,11 +254,11 @@ class ParsideskUpdateCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(colors: [
-          MyTheme.accent.withOpacity(0.08),
-          _kCyan.withOpacity(0.08),
+          accent.withOpacity(0.08),
+          secondary.withOpacity(0.10),
         ]),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: MyTheme.accent.withOpacity(0.35)),
+        borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
+        border: Border.all(color: accent.withOpacity(0.32)),
       ),
       child: isWide
           ? Row(children: [
@@ -381,6 +420,9 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
   @override
   Widget build(BuildContext context) {
     final fraction = _fraction;
+    final accent = PdTokens.accent(context);
+    final secondary =
+        PdTokens.isPardis(context) ? const Color(0xFFB8925A) : _kCyan;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -390,21 +432,20 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
           child: SizedBox(
             height: 14,
             child: Stack(children: [
-              Container(color: MyTheme.accent.withOpacity(0.12)),
+              Container(color: accent.withOpacity(0.12)),
               if (fraction == null)
-                const LinearProgressIndicator(
+                LinearProgressIndicator(
                   minHeight: 14,
                   backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation<Color>(MyTheme.accent),
+                  valueColor: AlwaysStoppedAnimation<Color>(accent),
                 )
               else
                 FractionallySizedBox(
                   alignment: AlignmentDirectional.centerStart,
                   widthFactor: fraction,
                   child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                          colors: [MyTheme.accent, _kCyan]),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [accent, secondary]),
                     ),
                   ),
                 ),
@@ -419,12 +460,11 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
               fraction == null
                   ? translate('Installing update')
                   : '${(fraction * 100).floor()}%',
-              style: const TextStyle(
-                  color: MyTheme.accent, fontWeight: FontWeight.bold),
+              style: TextStyle(color: accent, fontWeight: FontWeight.bold),
             ),
             Text(_sizeText(),
-                style: const TextStyle(
-                    fontSize: 12, color: MyTheme.darkGray)),
+                style:
+                    TextStyle(fontSize: 12, color: PdTokens.muted(context))),
           ],
         ),
         if (fraction == null) ...[

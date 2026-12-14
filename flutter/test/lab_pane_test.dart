@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
 import 'package:flutter_hbb/common/widgets/lab_pane.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -7,6 +10,8 @@ import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class _Binding extends Fake implements RustdeskImpl {
   final localOptions = <String, String>{};
@@ -144,5 +149,87 @@ void main() {
     final name = tester.widget<Text>(find.text('پارسه تهران'));
     expect(name.textDirection, TextDirection.rtl);
     expect(name.style?.fontFamily, 'Shabnam');
+  });
+
+  testWidgets('lab pane shows Shabnam support summary when lab_stats is enabled',
+      (tester) async {
+    tester.view.physicalSize = const Size(380, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    platformFFI.setBindingForTesting(_Binding());
+    final previousName = StaffAuth.labName;
+    final previousId = StaffAuth.labId;
+    addTearDown(() {
+      StaffAuth.labName = previousName;
+      StaffAuth.labId = previousId;
+    });
+    StaffAuth.labName = 'آزمایشگاه پارسه';
+    StaffAuth.labId = '0021';
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: MyTheme.pardisTheme,
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: LabNamePane()),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Parsipol support summary'), findsOneWidget);
+      expect(find.text('14'), findsOneWidget);
+      expect(find.text('Support sessions'), findsOneWidget);
+      expect(find.text('Total support time'), findsOneWidget);
+      final title = tester.widget<Text>(find.text('Parsipol support summary'));
+      expect(title.style?.fontFamily, 'Shabnam');
+      final count = tester.widget<Text>(find.text('14'));
+      expect(count.style?.fontFamily, 'Shabnam');
+      expect(tester.takeException(), isNull);
+    }, () => MockClient((request) async {
+          if (request.url.path == '/help/api/lab/stats') {
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'lab_id': 21,
+                'total_sessions': 14,
+                'solved_sessions': 14,
+                'total_duration_sec': 19800,
+                'month_sessions': 5,
+                'month_duration_sec': 5400,
+                'last_support_at': '2026-12-13T10:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('{"ok":false}', 404);
+        }));
+  });
+
+  testWidgets('lab pane hides support summary when disabled by super-admin',
+      (tester) async {
+    platformFFI.setBindingForTesting(_Binding());
+    final previousName = StaffAuth.labName;
+    final previousId = StaffAuth.labId;
+    addTearDown(() {
+      StaffAuth.labName = previousName;
+      StaffAuth.labId = previousId;
+    });
+    StaffAuth.labName = 'آزمایشگاه پارسه';
+    StaffAuth.labId = '0021';
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: MyTheme.pardisTheme,
+        home: const Scaffold(body: LabNamePane()),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('آزمایشگاه پارسه'), findsOneWidget);
+      expect(find.text('Parsipol support summary'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, () => MockClient((request) async {
+          return http.Response('{"ok":false,"error":"disabled"}', 403);
+        }));
   });
 }

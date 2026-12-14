@@ -367,7 +367,7 @@ void _runApp(
       debugShowCheckedModeBanner: false,
       title: title,
       theme: MyTheme.activeLightTheme,
-      darkTheme: MyTheme.darkTheme,
+      darkTheme: MyTheme.activeDarkTheme,
       themeMode: themeMode,
       home: home,
       localizationsDelegates: const [
@@ -506,7 +506,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               ? '${bind.mainGetAppNameSync()} Web Client V2 (Preview)'
               : bind.mainGetAppNameSync(),
           theme: MyTheme.activeLightTheme,
-          darkTheme: MyTheme.darkTheme,
+          darkTheme: MyTheme.activeDarkTheme,
           themeMode: MyTheme.currentThemeMode(),
           home: StaffGate(
               child: isDesktop

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
@@ -19,16 +20,18 @@ class StaffGate extends StatelessWidget {
 }
 
 class StaffLoginPage extends StatefulWidget {
-  const StaffLoginPage({super.key});
+  final VoidCallback? onCloseWindow;
+  const StaffLoginPage({super.key, this.onCloseWindow});
 
   @override
   State<StaffLoginPage> createState() => _StaffLoginPageState();
 }
 
-class _StaffLoginPageState extends State<StaffLoginPage> {
+class _StaffLoginPageState extends State<StaffLoginPage> with WindowListener {
   final _user = TextEditingController();
   final _pass = TextEditingController();
   final _labId = TextEditingController();
+  final _labFocus = FocusNode();
   bool _hide = true;
   bool _busy = false;
   String _error = '';
@@ -36,11 +39,39 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
   String _view = 'choose';
 
   @override
+  void initState() {
+    super.initState();
+    if (isDesktop && !isWeb) {
+      windowManager.addListener(this);
+    }
+  }
+
+  @override
   void dispose() {
+    if (isDesktop && !isWeb) {
+      windowManager.removeListener(this);
+    }
     _user.dispose();
     _pass.dispose();
     _labId.dispose();
+    _labFocus.dispose();
     super.dispose();
+  }
+
+  @override
+  void onWindowClose() {
+    _closeApp();
+  }
+
+  Future<void> _closeApp() async {
+    if (widget.onCloseWindow != null) {
+      widget.onCloseWindow!.call();
+      return;
+    }
+    if (isDesktop && !isWeb) {
+      await windowManager.setPreventClose(false);
+      await windowManager.close();
+    }
   }
 
   void _open(String view) {
@@ -104,36 +135,115 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
   }
 
   Widget _page(BuildContext context) {
-    return Scaffold(
-      body: Stack(children: [
-        const Positioned(
-            left: 0, right: 0, bottom: 0, height: 190,
-            child: ParsiDeskBottomArt()),
-        SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: PdCard(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
-                  margin: EdgeInsets.zero,
-                  child: AnimatedSize(
-                    duration: const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.topCenter,
-                    child: _view == 'choose'
-                        ? _chooser(context)
-                        : _view == 'staff'
-                            ? _staffForm(context)
-                            : _labForm(context),
+    final child = _view == 'choose'
+        ? KeyedSubtree(key: const ValueKey('choose'), child: _chooser(context))
+        : _view == 'staff'
+            ? KeyedSubtree(
+                key: const ValueKey('staff'), child: _staffForm(context))
+            : KeyedSubtree(
+                key: const ValueKey('lab'), child: _labForm(context));
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_view != 'choose' && !_busy) _open('choose');
+        },
+      },
+      child: Scaffold(
+        body: Stack(children: [
+          const Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 190,
+              child: ParsiDeskBottomArt()),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                    20, isDesktop && !isWeb ? 48 : 24, 20, 24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: PdCard(
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+                    margin: EdgeInsets.zero,
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (widget, animation) =>
+                            FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.04),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: widget,
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ]),
+          if (isDesktop && !isWeb)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 38,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onPanStart: (_) => windowManager.startDragging(),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8),
+                      child: PdThemeToggle(compact: true),
+                    ),
+                    if (!isMacOS) ...[
+                      _PreLoginCaptionButton(
+                        tooltip: translate('Minimize'),
+                        icon: Icons.remove_rounded,
+                        onTap: () => windowManager.minimize(),
+                      ),
+                      _PreLoginCaptionButton(
+                        tooltip: translate('Close'),
+                        icon: Icons.close_rounded,
+                        isClose: true,
+                        onTap: _closeApp,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            )
+          else
+            const PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: SafeArea(
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: PdThemeToggle(),
+                ),
+              ),
+            ),
+        ]),
+      ),
     );
   }
 
@@ -235,7 +345,6 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
 
   Widget _labForm(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = PdTokens.accent(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -247,40 +356,11 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
             style: TextStyle(
                 fontSize: 13,
                 color: theme.textTheme.bodySmall?.color?.withOpacity(0.75))),
-        const SizedBox(height: 14),
-        TextField(
+        const SizedBox(height: 16),
+        _LabPinField(
           controller: _labId,
-          autofocus: true,
+          focusNode: _labFocus,
           enabled: !_busy,
-          textDirection: TextDirection.ltr,
-          textAlign: TextAlign.center,
-          keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(4),
-          ],
-          style: TextStyle(
-              fontSize: 30,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 14,
-              color: accent),
-          decoration: InputDecoration(
-            counterText: '',
-            hintText: '0000',
-            hintStyle: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 14,
-                color: PdTokens.muted(context).withOpacity(0.35)),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: PdTokens.border(context))),
-            focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: accent, width: 1.6)),
-          ),
           onChanged: (v) {
             if (_error.isNotEmpty) setState(() => _error = '');
             // The Lab ID alone signs the device in once all 4 digits are there.
@@ -297,10 +377,29 @@ class _StaffLoginPageState extends State<StaffLoginPage> {
 
   Widget _errorText(ThemeData theme) {
     if (_error.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Text(_error,
-          style: TextStyle(color: theme.colorScheme.error, fontSize: 13)),
+    final danger = PdTokens.danger(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: danger.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
+        border: Border.all(color: danger.withOpacity(0.28)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(Icons.error_outline_rounded, size: 17, color: danger),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(_error,
+                style: TextStyle(color: danger, fontSize: 13, height: 1.45)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -437,6 +536,190 @@ class _EntranceButtonState extends State<_EntranceButton> {
                         : (active ? accent : PdTokens.muted(context))),
               ),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+// 4-box visual PIN field backed by a single real TextField so paste, backspace,
+// mobile keyboards, and tests all work natively.
+class _LabPinField extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+
+  const _LabPinField({
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PdTokens.accent(context);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: SizedBox(
+        height: 62,
+        child: Stack(
+          children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([controller, focusNode]),
+              builder: (context, _) {
+                final text = controller.text;
+                final focused = focusNode.hasFocus;
+                final activeIndex = text.length < 4 ? text.length : 3;
+                return Row(
+                  children: [
+                    for (var i = 0; i < 4; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          height: 60,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: PdTokens.surface(context),
+                            borderRadius: BorderRadius.circular(
+                                PdTokens.radiusControl),
+                            border: Border.all(
+                              color: focused && i == activeIndex
+                                  ? accent
+                                  : i < text.length
+                                      ? accent.withOpacity(0.45)
+                                      : PdTokens.border(context),
+                              width: focused && i == activeIndex ? 1.8 : 1.1,
+                            ),
+                            boxShadow: focused && i == activeIndex
+                                ? [
+                                    BoxShadow(
+                                      color: accent.withOpacity(0.14),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: i < text.length
+                              ? Text(
+                                  text[i],
+                                  style: TextStyle(
+                                    fontFamily: 'Shabnam',
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                )
+                              : Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: PdTokens.muted(context)
+                                        .withOpacity(0.28),
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.01,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  enabled: enabled,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  cursorColor: Colors.transparent,
+                  showCursor: false,
+                  enableInteractiveSelection: false,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(4),
+                  ],
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  onChanged: onChanged,
+                  onSubmitted: onSubmitted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreLoginCaptionButton extends StatefulWidget {
+  final String tooltip;
+  final IconData icon;
+  final bool isClose;
+  final VoidCallback onTap;
+
+  const _PreLoginCaptionButton({
+    required this.tooltip,
+    required this.icon,
+    this.isClose = false,
+    required this.onTap,
+  });
+
+  @override
+  State<_PreLoginCaptionButton> createState() => _PreLoginCaptionButtonState();
+}
+
+class _PreLoginCaptionButtonState extends State<_PreLoginCaptionButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = _hovered
+        ? (widget.isClose
+            ? const Color(0xFFE81123)
+            : PdTokens.subtle(context))
+        : Colors.transparent;
+    final fg = _hovered && widget.isClose
+        ? Colors.white
+        : Theme.of(context).textTheme.bodyMedium?.color;
+    return Tooltip(
+      message: widget.tooltip,
+      waitDuration: const Duration(milliseconds: 500),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            width: 44,
+            height: 38,
+            color: bg,
+            alignment: Alignment.center,
+            child: Icon(widget.icon, size: 17, color: fg),
           ),
         ),
       ),

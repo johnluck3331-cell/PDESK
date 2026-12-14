@@ -1337,6 +1337,8 @@ async fn handle(data: Data, stream: &mut Connection) {
             use hbb_common::rendezvous_proto::control_permissions::Permission;
             let state =
                 crate::server::get_control_permission_state(Permission::remote_modify, true);
+            #[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+            let state = state.or_else(crate::staff_support::remote_modify_override);
             allow_err!(
                 stream
                     .send(&Data::ControlPermissionsRemoteModify(state))

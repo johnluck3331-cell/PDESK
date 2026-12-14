@@ -4773,6 +4773,7 @@ pub async fn handle_hash(
         String::new(),
         String::new(),
         password,
+        &hash.challenge,
         trust,
         peer,
     )
@@ -4824,6 +4825,7 @@ async fn send_login(
     os_username: String,
     os_password: String,
     password: Vec<u8>,
+    challenge: &str,
     trust: &mut crate::trusted_devices::client::Session,
     peer: &mut Stream,
 ) -> ResultType<()> {
@@ -4833,10 +4835,9 @@ async fn send_login(
         .create_login_msg(os_username, os_password, password);
     let msg_out = trust.login(msg_out).await?;
     #[cfg(feature = "flutter")]
-    let msg_out = {
-        let challenge = lc.read().unwrap().hash.challenge.clone();
-        crate::staff_support::add_login_ticket(msg_out, &challenge).await
-    };
+    let msg_out = crate::staff_support::add_login_ticket(msg_out, challenge).await;
+    #[cfg(not(feature = "flutter"))]
+    let _ = challenge;
     peer.send(&msg_out).await
 }
 
@@ -4878,9 +4879,10 @@ pub async fn handle_login_from_ui(
         res[..].into()
     };
     lc.write().unwrap().password = hash_password.clone();
+    let challenge = lc.read().unwrap().hash.challenge.clone();
     let mut hasher2 = Sha256::new();
     hasher2.update(&hash_password[..]);
-    hasher2.update(&lc.read().unwrap().hash.challenge);
+    hasher2.update(&challenge);
     hash_password = hasher2.finalize()[..].to_vec();
 
     send_login(
@@ -4888,6 +4890,7 @@ pub async fn handle_login_from_ui(
         os_username,
         os_password,
         hash_password,
+        &challenge,
         trust,
         peer,
     )

@@ -46,6 +46,13 @@ const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
 
+bool shouldLockDesktopSettings({
+  required bool installed,
+  required bool manualUnlocked,
+  required bool staffRemoteUnlocked,
+}) =>
+    installed && !manualUnlocked && !staffRemoteUnlocked;
+
 class _TabInfo {
   late final SettingsTabKey key;
   late final String label;
@@ -68,7 +75,8 @@ enum SettingsTabKey {
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
   static bool get _isSuperStaff => StaffAuth.isStaff &&
-      (StaffAuth.helpAdminName.toLowerCase() == HelpApi.superAdmin ||
+      (StaffAuth.isGodAdmin ||
+          StaffAuth.helpAdminName.toLowerCase() == HelpApi.superAdmin ||
           StaffAuth.username.toLowerCase() == HelpApi.superAdmin);
   // Getter so the lab gate re-evaluates after a logout/login switch.
   static List<SettingsTabKey> get tabKeys => [
@@ -136,6 +144,8 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
 
   final RxBool _block = false.obs;
   final RxBool _canBeBlocked = false.obs;
+  final RxBool _staffRemoteUnlocked = false.obs;
+  final _sidebarScrollController = ScrollController();
   Timer? _videoConnTimer;
 
   _DesktopSettingPageState(SettingsTabKey initialTabkey) {
@@ -174,11 +184,20 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
       if (!mounted) {
         return;
       }
-      final blocked = await canBeBlocked();
+      final staffUnlocked = !isWeb &&
+          StaffAuth.isLab &&
+          (await bind.mainGetCommon(
+                  key: "is-remote-modify-enabled-by-control-permissions")) ==
+              "true";
+      final blocked = staffUnlocked ? false : await canBeBlocked();
       if (!mounted) {
         return;
       }
+      _staffRemoteUnlocked.value = staffUnlocked;
       _canBeBlocked.value = blocked;
+      if (!blocked && _block.value) {
+        _block.value = false;
+      }
     });
   }
 
@@ -190,6 +209,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     Get.delete<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
     // Get.delete does not dispose a plain ChangeNotifier.
     controller.dispose();
+    _sidebarScrollController.dispose();
     super.dispose();
   }
 
@@ -244,10 +264,10 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           children.add(const _General());
           break;
         case SettingsTabKey.safety:
-          children.add(const _Safety());
+          children.add(_Safety(staffUnlocked: _staffRemoteUnlocked));
           break;
         case SettingsTabKey.network:
-          children.add(const _Network());
+          children.add(_Network(staffUnlocked: _staffRemoteUnlocked));
           break;
         case SettingsTabKey.display:
           children.add(const _Display());
@@ -350,9 +370,8 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _listView({required List<_TabInfo> tabs}) {
-    final scrollController = ScrollController();
     return ListView(
-      controller: scrollController,
+      controller: _sidebarScrollController,
       children: tabs.map((tab) => _listItem(tab: tab)).toList(),
     );
   }
@@ -381,17 +400,24 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
             borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
           ),
           child: Row(children: [
-            Icon(
-              selected ? tab.selected : tab.unselected,
-              color: selected ? accent : PdTokens.muted(context),
-              size: 20,
-            ).marginOnly(left: 14, right: 12),
-            Text(
-              translate(tab.label),
-              style: TextStyle(
-                  color: selected ? accent : null,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  fontSize: _kContentFontSize),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 14, end: 12),
+              child: Icon(
+                selected ? tab.selected : tab.unselected,
+                color: selected ? accent : PdTokens.muted(context),
+                size: 20,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                translate(tab.label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    color: selected ? accent : null,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    fontSize: _kContentFontSize),
+              ),
             ),
           ]),
         ),
@@ -456,12 +482,18 @@ class _GeneralState extends State<_General> {
       isWeb ? RxBool(false) : Get.find<RxBool>(tag: 'stop-service');
   RxBool serviceBtnEnabled = true.obs;
   final GlobalKey _minToolbarOptionKey = GlobalKey();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
     return ListView(
-      controller: scrollController,
+      controller: _scrollController,
       children: [
         if (!isWeb) service(),
         theme(),
@@ -517,12 +549,7 @@ class _GeneralState extends State<_General> {
   Widget theme() {
     final current = MyTheme.themeChoice;
     onChanged(String value) async {
-      if (value == MyTheme.kPalettePardis) {
-        await MyTheme.changePalette(pardis: true);
-      } else {
-        if (MyTheme.isPardis) await MyTheme.changePalette(pardis: false);
-        await MyTheme.changeDarkMode(MyTheme.themeModeFromString(value));
-      }
+      await MyTheme.changeDarkMode(MyTheme.themeModeFromString(value));
       setState(() {});
     }
 
@@ -531,22 +558,12 @@ class _GeneralState extends State<_General> {
       _Radio<String>(context,
           value: 'light',
           groupValue: current,
-          label: 'Light',
+          label: 'Parsipol Theme',
           onChanged: isOptFixed ? null : onChanged),
       _Radio<String>(context,
           value: 'dark',
           groupValue: current,
-          label: 'Dark',
-          onChanged: isOptFixed ? null : onChanged),
-      _Radio<String>(context,
-          value: 'system',
-          groupValue: current,
-          label: 'Follow System',
-          onChanged: isOptFixed ? null : onChanged),
-      _Radio<String>(context,
-          value: MyTheme.kPalettePardis,
-          groupValue: current,
-          label: 'Parsipol Theme',
+          label: 'Parsipol Dark Theme',
           onChanged: isOptFixed ? null : onChanged),
     ]);
   }
@@ -1081,7 +1098,8 @@ enum _AccessMode {
 }
 
 class _Safety extends StatefulWidget {
-  const _Safety({Key? key}) : super(key: key);
+  final RxBool staffUnlocked;
+  const _Safety({Key? key, required this.staffUnlocked}) : super(key: key);
 
   @override
   State<_Safety> createState() => _SafetyState();
@@ -1090,33 +1108,48 @@ class _Safety extends StatefulWidget {
 class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = bind.mainIsInstalled();
+  final bool _installed = bind.mainIsInstalled();
+  bool _manualUnlocked = false;
+  bool get locked => shouldLockDesktopSettings(
+        installed: _installed,
+        manualUnlocked: _manualUnlocked,
+        staffRemoteUnlocked: widget.staffUnlocked.value,
+      );
   final scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return SingleChildScrollView(
-        controller: scrollController,
-        child: Column(
-          children: [
-            _lock(locked, 'Unlock Security Settings', () {
-              locked = false;
-              setState(() => {});
-            }),
-            preventMouseKeyBuilder(
-              block: locked,
-              child: Column(children: [
-                permissions(context),
-                password(context),
-                _Card(title: '2FA', children: [tfa()]),
-                if (!isChangeIdDisabled())
-                  _Card(title: 'ID', children: [changeId()]),
-                more(context),
-              ]),
-            ),
-          ],
-        )).marginOnly(bottom: _kListViewBottomMargin);
+    return Obx(() {
+      widget.staffUnlocked.value;
+      return SingleChildScrollView(
+          controller: scrollController,
+          child: Column(
+            children: [
+              _lock(locked, 'Unlock Security Settings', () {
+                _manualUnlocked = true;
+                setState(() => {});
+              }),
+              preventMouseKeyBuilder(
+                block: locked,
+                child: Column(children: [
+                  permissions(context),
+                  password(context),
+                  _Card(title: '2FA', children: [tfa()]),
+                  if (!isChangeIdDisabled())
+                    _Card(title: 'ID', children: [changeId()]),
+                  more(context),
+                ]),
+              ),
+            ],
+          )).marginOnly(bottom: _kListViewBottomMargin);
+    });
   }
 
   Widget tfa() {
@@ -1870,7 +1903,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 }
 
 class _Network extends StatefulWidget {
-  const _Network({Key? key}) : super(key: key);
+  final RxBool staffUnlocked;
+  const _Network({Key? key, required this.staffUnlocked}) : super(key: key);
 
   @override
   State<_Network> createState() => _NetworkState();
@@ -1879,25 +1913,40 @@ class _Network extends StatefulWidget {
 class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = !isWeb && bind.mainIsInstalled();
+  final bool _installed = !isWeb && bind.mainIsInstalled();
+  bool _manualUnlocked = false;
+  bool get locked => shouldLockDesktopSettings(
+        installed: _installed,
+        manualUnlocked: _manualUnlocked,
+        staffRemoteUnlocked: widget.staffUnlocked.value,
+      );
 
   final scrollController = ScrollController();
 
   @override
+  void dispose() {
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ListView(controller: scrollController, children: [
-      _lock(locked, 'Unlock Network Settings', () {
-        locked = false;
-        setState(() => {});
-      }),
-      preventMouseKeyBuilder(
-        block: locked,
-        child: Column(children: [
-          network(context),
-        ]),
-      ),
-    ]).marginOnly(bottom: _kListViewBottomMargin);
+    return Obx(() {
+      widget.staffUnlocked.value;
+      return ListView(controller: scrollController, children: [
+        _lock(locked, 'Unlock Network Settings', () {
+          _manualUnlocked = true;
+          setState(() => {});
+        }),
+        preventMouseKeyBuilder(
+          block: locked,
+          child: Column(children: [
+            network(context),
+          ]),
+        ),
+      ]).marginOnly(bottom: _kListViewBottomMargin);
+    });
   }
 
   Widget network(BuildContext context) {
@@ -2076,10 +2125,17 @@ class _Display extends StatefulWidget {
 }
 
 class _DisplayState extends State<_Display> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(controller: scrollController, children: [
+    return ListView(controller: _scrollController, children: [
       viewStyle(context),
       scrollStyle(context),
       imageQuality(context),
@@ -2350,11 +2406,18 @@ class _Account extends StatefulWidget {
 }
 
 class _AccountState extends State<_Account> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
     return ListView(
-      controller: scrollController,
+      controller: _scrollController,
       children: [
         _Card(title: 'Account', children: [accountAction(), useInfo()]),
       ],
@@ -2494,10 +2557,17 @@ class _Printer extends StatefulWidget {
 }
 
 class __PrinterState extends State<_Printer> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(controller: scrollController, children: [
+    return ListView(controller: _scrollController, children: [
       outgoing(context),
       incoming(context),
     ]).marginOnly(bottom: _kListViewBottomMargin);
@@ -2641,6 +2711,14 @@ class _About extends StatefulWidget {
 }
 
 class _AboutState extends State<_About> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return futureBuilder(future: () async {
@@ -2666,9 +2744,8 @@ class _AboutState extends State<_About> {
         return _winAbout(context, license, buildDate, fingerprint, myId, version);
       }
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
-      final scrollController = ScrollController();
       return SingleChildScrollView(
-        controller: scrollController,
+        controller: _scrollController,
         child: _Card(title: translate('About RustDesk'), children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,

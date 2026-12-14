@@ -156,7 +156,7 @@ class DesktopTabController {
     state.update((val) {
       if (val != null) {
         val.selected = index;
-        Future.delayed(Duration(milliseconds: 100), (() {
+        void apply() {
           if (val.pageController.hasClients) {
             val.pageController.jumpToPage(index);
           }
@@ -166,7 +166,13 @@ class DesktopTabController {
             val.scrollController
                 .scrollToItem(index, center: false, animate: true);
           }
-        }));
+        }
+
+        if (val.pageController.hasClients) {
+          apply();
+        } else {
+          Future.delayed(const Duration(milliseconds: 100), apply);
+        }
       }
     });
     if ((isDesktop && (bind.isIncomingOnly() || bind.isOutgoingOnly())) ||
@@ -1476,6 +1482,30 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
       hoverColor: Colors.white54,
       closeHoverColor: Colors.white,
       selectedTabBackgroundColor: Colors.white54);
+
+  static const pardis = TabbarTheme(
+      selectedTabIconColor: Color(0xFF12807A),
+      unSelectedTabIconColor: Color(0xFF6FB5AB),
+      selectedTextColor: Color(0xFF14232A),
+      unSelectedTextColor: Color(0xFF5F7078),
+      selectedIconColor: Color(0xFF14232A),
+      unSelectedIconColor: Color(0xFF5F7078),
+      dividerColor: Color(0xFFE2DED3),
+      hoverColor: Color(0xFFEFECE4),
+      closeHoverColor: Colors.white,
+      selectedTabBackgroundColor: Colors.white);
+
+  static const pardisDark = TabbarTheme(
+      selectedTabIconColor: Color(0xFF2BB5AC),
+      unSelectedTabIconColor: Color(0xFF4D8080),
+      selectedTextColor: Color(0xFFEAF1F2),
+      unSelectedTextColor: Color(0xFF8FA6AE),
+      selectedIconColor: Color(0xFFEAF1F2),
+      unSelectedIconColor: Color(0xFF8FA6AE),
+      dividerColor: Color(0xFF233840),
+      hoverColor: Color(0xFF192A31),
+      closeHoverColor: Color(0xFF233840),
+      selectedTabBackgroundColor: Color(0xFF132026));
 
   static const dark = TabbarTheme(
       selectedTabIconColor: MyTheme.accent,

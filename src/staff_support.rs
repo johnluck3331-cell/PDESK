@@ -123,11 +123,80 @@ fn valid_ticket(ticket: &str) -> bool {
 }
 
 #[cfg(feature = "flutter")]
+fn active_lab_id() -> Option<u32> {
+    hbb_common::config::Config::get_option(keys::OPTION_STAFF_LAB_ID)
+        .parse::<u32>()
+        .ok()
+        .filter(|id| *id > 0)
+}
+
+#[cfg(any(feature = "flutter", test))]
+lazy_static::lazy_static! {
+    static ref STAFF_VERIFIED_CONNS: std::sync::Mutex<Vec<i32>> = Default::default();
+}
+
+#[cfg(any(feature = "flutter", test))]
+pub(crate) struct VerifiedStaffConn(i32);
+
+#[cfg(any(feature = "flutter", test))]
+impl VerifiedStaffConn {
+    pub(crate) fn new(conn_id: i32) -> Self {
+        let mut conns = STAFF_VERIFIED_CONNS.lock().unwrap();
+        if !conns.contains(&conn_id) {
+            conns.push(conn_id);
+        }
+        Self(conn_id)
+    }
+}
+
+#[cfg(any(feature = "flutter", test))]
+impl Drop for VerifiedStaffConn {
+    fn drop(&mut self) {
+        STAFF_VERIFIED_CONNS
+            .lock()
+            .unwrap()
+            .retain(|&id| id != self.0);
+    }
+}
+
+#[cfg(any(feature = "flutter", test))]
+fn should_allow_remote_modify(
+    lab_id: Option<u32>,
+    remote_conn_ids: &[i32],
+    verified_conn_ids: &[i32],
+) -> Option<bool> {
+    lab_id.filter(|id| *id > 0)?;
+    if !remote_conn_ids.is_empty()
+        && remote_conn_ids
+            .iter()
+            .all(|id| verified_conn_ids.contains(id))
+    {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+#[cfg(all(feature = "flutter", not(any(target_os = "android", target_os = "ios"))))]
+pub(crate) fn remote_modify_override() -> Option<bool> {
+    let lab_id = active_lab_id()?;
+    let remote_conn_ids: Vec<i32> = crate::server::AUTHED_CONNS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.conn_type == crate::server::AuthConnType::Remote)
+        .map(|c| c.conn_id)
+        .collect();
+    let verified_conn_ids = STAFF_VERIFIED_CONNS.lock().unwrap();
+    should_allow_remote_modify(Some(lab_id), &remote_conn_ids, &verified_conn_ids)
+}
+
+#[cfg(feature = "flutter")]
 pub(crate) async fn add_login_ticket(mut message: Message, challenge: &str) -> Message {
     if let Some(message::Union::LoginRequest(lr)) = message.union.as_mut() {
         let token = LocalConfig::get_option("staff-help-token");
         if lr.union.is_none()
-            && !lr.password.is_empty()
+            && !challenge.is_empty()
             && numeric_peer(&lr.username)
             && !LocalConfig::get_option("staff-username").is_empty()
             && LocalConfig::get_option("staff-mode") != "lab"
@@ -153,15 +222,10 @@ pub(crate) async fn add_login_ticket(mut message: Message, challenge: &str) -> M
 
 #[cfg(feature = "flutter")]
 pub(crate) async fn verify_login_ticket(lr: &LoginRequest, challenge: &str) -> bool {
-    let Some(lab_id) = hbb_common::config::Config::get_option(keys::OPTION_STAFF_LAB_ID)
-        .parse::<u32>()
-        .ok()
-        .filter(|id| *id > 0)
-    else {
+    let Some(lab_id) = active_lab_id() else {
         return false;
     };
     if lr.union.is_some()
-        || lr.password.is_empty()
         || !numeric_peer(&lr.username)
         || !valid_ticket(&lr.staff_support_ticket)
     {
@@ -224,5 +288,28 @@ mod tests {
         let additions: Value = serde_json::from_str(&pi.platform_additions).unwrap();
         assert_eq!(additions["is_installed"], true);
         assert_eq!(additions[PASSWORD_KIND], true);
+    }
+
+    #[test]
+    fn staff_remote_modify_requires_lab_and_all_verified_remote_conns() {
+        assert_eq!(should_allow_remote_modify(None, &[1], &[1]), None);
+        assert_eq!(should_allow_remote_modify(Some(0), &[1], &[1]), None);
+        assert_eq!(should_allow_remote_modify(Some(42), &[], &[1]), None);
+        assert_eq!(should_allow_remote_modify(Some(42), &[1], &[1]), Some(true));
+        assert_eq!(should_allow_remote_modify(Some(42), &[1, 2], &[1]), None);
+        assert_eq!(
+            should_allow_remote_modify(Some(42), &[1, 2], &[1, 2]),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn verified_staff_conn_guard_registers_and_cleans_up_on_drop() {
+        let conn_id = 9001;
+        {
+            let _guard = VerifiedStaffConn::new(conn_id);
+            assert!(STAFF_VERIFIED_CONNS.lock().unwrap().contains(&conn_id));
+        }
+        assert!(!STAFF_VERIFIED_CONNS.lock().unwrap().contains(&conn_id));
     }
 }

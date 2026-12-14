@@ -23,4 +23,18 @@ void main() {
     expect(const StaffEntry('u', 'f').online, isFalse);
     expect(const StaffEntry('u', 'f', online: true).online, isTrue);
   });
+
+  test('God Admin tier grants full Super Admin access regardless of username', () {
+    addTearDown(() {
+      HelpApi.isGodAdmin = false;
+      HelpApi.adminName = null;
+    });
+    HelpApi.adminName = 'custom_god';
+    HelpApi.isGodAdmin = false;
+    expect(HelpApi.isSuperAdmin, isFalse);
+    HelpApi.isGodAdmin = true;
+    expect(HelpApi.isSuperAdmin, isTrue);
+    HelpApi.isGodAdmin = false;
+    expect(HelpApi.isSuperAdmin, isFalse);
+  });
 }

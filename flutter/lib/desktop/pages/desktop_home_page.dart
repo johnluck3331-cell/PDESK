@@ -93,7 +93,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     return _buildBlock(
         child: isWindows
             ? Stack(children: [
-                if (MyTheme.isPardis)
+                if (PdTokens.isPardis(context))
                   const Positioned(
                       left: 0,
                       right: 0,
@@ -101,8 +101,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       height: 230,
                       child: ParsiDeskBottomArt()),
                 home,
-                const Positioned(
-                    right: 8, bottom: 6, child: ParsiPolCornerMark()),
               ])
             : home);
   }
@@ -122,9 +120,28 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           alignment: Alignment.center,
           child: loadPowered(context),
         ),
-      if (isWindows)
-        const ParsiDeskHeader()
-      else ...[
+      if (isWindows) ...[
+        const ParsiDeskHeader(),
+        if (StaffAuth.loggedIn.value)
+          PdAccountPill(
+            title: StaffAuth.isLab
+                ? (StaffAuth.labName.isNotEmpty
+                    ? StaffAuth.labName
+                    : StaffAuth.labId)
+                : (StaffAuth.fullName.isNotEmpty
+                    ? StaffAuth.fullName
+                    : StaffAuth.username),
+            subtitle: StaffAuth.isLab ? StaffAuth.labId : StaffAuth.role,
+            isLab: StaffAuth.isLab,
+            onOpenSettings: bind.isDisableSettings()
+                ? null
+                : DesktopTabPage.onAddSetting,
+            onLogout: () async {
+              if (StaffAuth.isStaff) await HelpApi.logout();
+              await StaffAuth.logout();
+            },
+          ),
+      ] else ...[
         Align(
           alignment: Alignment.center,
           child: loadLogo(),
@@ -161,7 +178,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         },
       ),
     ];
-    if (isWindows) children.add(const SizedBox(height: 24));
+    if (isWindows) {
+      children.add(const Padding(
+        padding: EdgeInsets.only(top: 12, bottom: 16),
+        child: Center(child: ParsiPolCornerMark()),
+      ));
+    }
     if (isIncomingOnly) {
       children.addAll([
         Divider(),
@@ -182,7 +204,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Container(
         width: isIncomingOnly ? 280.0 : (isWindows ? 296.0 : 200.0),
         color: isWindows
-            ? (MyTheme.isPardis
+            ? (PdTokens.isPardis(context)
                 ? Colors.transparent
                 : Theme.of(context).scaffoldBackgroundColor)
             : Theme.of(context).colorScheme.background,
@@ -243,7 +265,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   buildRightPane(BuildContext context) {
     final surface = isWindows
-        ? (MyTheme.isPardis ? Colors.transparent : PdTokens.surface(context))
+        ? (PdTokens.isPardis(context)
+            ? Colors.transparent
+            : PdTokens.surface(context))
         : Theme.of(context).scaffoldBackgroundColor;
     if (StaffAuth.isLab) {
       // Keep the service status/start control: without it a stopped service
@@ -262,9 +286,30 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         color: surface,
         child: _showConnections
             ? Column(children: [
-                TextButton(
-                  onPressed: () => setState(() => _showConnections = false),
-                  child: Text(translate('Back to support')),
+                Container(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
+                  decoration: BoxDecoration(
+                    color: PdTokens.surface(context),
+                    border: Border(
+                        bottom: BorderSide(color: PdTokens.border(context))),
+                  ),
+                  child: Row(children: [
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          setState(() => _showConnections = false),
+                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                      label: Text(translate('Back to support')),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        translate('Connect by code'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: PdTokens.sectionTitle(context),
+                      ),
+                    ),
+                  ]),
                 ),
                 Expanded(child: ConnectionPage()),
               ])
@@ -779,23 +824,31 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     }
 
+    final pardisWin = isWindows && mounted && PdTokens.isPardis(context);
     return Stack(
       children: [
         Container(
-          margin: EdgeInsets.fromLTRB(
-              0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
+          margin: pardisWin
+              ? const EdgeInsets.fromLTRB(14, 8, 14, 8)
+              : EdgeInsets.fromLTRB(
+                  0, marginTop, 0, bind.isIncomingOnly() ? marginTop : 0),
           child: Container(
               decoration: BoxDecoration(
+                  borderRadius: pardisWin
+                      ? BorderRadius.circular(PdTokens.cardRadius(context))
+                      : null,
                   gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: isWindows
-                    ? [Color(0xFF2563EB), Color(0xFF1D4ED8)]
-                    : [
-                        Color.fromARGB(255, 226, 66, 188),
-                        Color.fromARGB(255, 244, 114, 124),
-                      ],
-              )),
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: pardisWin
+                        ? const [Color(0xFF12807A), Color(0xFF0E5E5A)]
+                        : isWindows
+                            ? [Color(0xFF2563EB), Color(0xFF1D4ED8)]
+                            : [
+                                Color.fromARGB(255, 226, 66, 188),
+                                Color.fromARGB(255, 244, 114, 124),
+                              ],
+                  )),
               padding: EdgeInsets.all(20),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,

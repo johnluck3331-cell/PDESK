@@ -33,33 +33,35 @@ class PdTokens {
   static const double controlHeight = MyTheme.controlHeight;
   static const double controlHeightLarge = 48;
 
-  // The Pardis palette is the only theme whose primary is teal; reading it
-  // from the active theme avoids an FFI option lookup in every card build.
-  static bool isPardis(BuildContext c) =>
-      Theme.of(c).colorScheme.primary == const Color(0xFF12807A);
+  // Both Pardis Light (#12807A) and Pardis Dark (#2BB5AC) use Persian teal;
+  // reading it from the active theme avoids an FFI option lookup in build().
+  static bool isPardis(BuildContext c) {
+    final p = Theme.of(c).colorScheme.primary;
+    return p == const Color(0xFF12807A) || p == const Color(0xFF2BB5AC);
+  }
 
   static double cardRadius(BuildContext c) =>
       isPardis(c) ? radiusLarge : radius;
 
   static Color surface(BuildContext c) =>
-      _dark(c) ? const Color(0xFF171B23) : Colors.white;
+      _dark(c) ? const Color(0xFF132026) : Colors.white;
   static Color subtle(BuildContext c) => _dark(c)
-      ? const Color(0xFF1F2530)
+      ? const Color(0xFF192A31)
       : isPardis(c)
           ? const Color(0xFFEFECE4)
           : const Color(0xFFF1F5F9);
   static Color border(BuildContext c) => _dark(c)
-      ? const Color(0xFF262C38)
+      ? const Color(0xFF233840)
       : isPardis(c)
           ? const Color(0xFFE2DED3)
           : const Color(0xFFE5E9F0);
   static Color muted(BuildContext c) => _dark(c)
-      ? const Color(0xFF9AA4B5)
+      ? const Color(0xFF8FA6AE)
       : isPardis(c)
           ? const Color(0xFF5F7078)
           : const Color(0xFF64748B);
   static Color accent(BuildContext c) => _dark(c)
-      ? const Color(0xFF5B8DEF)
+      ? const Color(0xFF2BB5AC)
       : isPardis(c)
           ? const Color(0xFF12807A)
           : MyTheme.accent;
@@ -118,11 +120,13 @@ class PdCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
         border: Border.all(color: PdTokens.border(context)),
         boxShadow: PdTokens.isPardis(context)
-            ? const [
+            ? [
                 BoxShadow(
-                    color: Color(0x1214232A),
+                    color: _dark(context)
+                        ? const Color(0x3D050A0C)
+                        : const Color(0x1214232A),
                     blurRadius: 24,
-                    offset: Offset(0, 8))
+                    offset: const Offset(0, 8))
               ]
             : null,
       ),
@@ -149,7 +153,7 @@ class ParsiDeskHeader extends StatelessWidget {
               Image.asset(
                   dark
                       ? 'assets/parsidesk-symbol-dark.png'
-                      : MyTheme.isPardis
+                      : PdTokens.isPardis(context)
                           ? 'assets/parsidesk-symbol-pardis.png'
                           : 'assets/parsidesk-symbol.png',
                   width: 34,
@@ -233,9 +237,266 @@ class ParsiPolCornerMark extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                     color: dark
-                        ? const Color(0xFFF5F7FA)
+                        ? const Color(0xFFEAF1F2)
                         : const Color(0xFF10243F))),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Compact signed-in identity pill for the desktop sidebar, with quick
+/// Settings and Logout actions.
+class PdAccountPill extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool isLab;
+  final VoidCallback? onOpenSettings;
+  final VoidCallback? onLogout;
+
+  const PdAccountPill({
+    super.key,
+    required this.title,
+    this.subtitle = '',
+    required this.isLab,
+    this.onOpenSettings,
+    this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PdTokens.accent(context);
+    final muted = PdTokens.muted(context);
+    final danger = PdTokens.danger(context);
+    final hasMenu = onOpenSettings != null || onLogout != null;
+    final body = Container(
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: PdTokens.surface(context),
+        borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+        border: Border.all(color: PdTokens.border(context)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              isLab ? Icons.science_rounded : Icons.support_agent_rounded,
+              size: 18,
+              color: accent,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    textDirection: isLab ? TextDirection.ltr : null,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: muted),
+                  ),
+              ],
+            ),
+          ),
+          if (hasMenu)
+            Icon(Icons.unfold_more_rounded, size: 18, color: muted),
+        ],
+      ),
+    );
+    if (!hasMenu) return body;
+    return PopupMenuButton<String>(
+      tooltip: '',
+      offset: const Offset(0, 48),
+      onSelected: (value) {
+        if (value == 'settings') {
+          onOpenSettings?.call();
+        } else if (value == 'logout') {
+          onLogout?.call();
+        }
+      },
+      itemBuilder: (_) => [
+        if (onOpenSettings != null)
+          PopupMenuItem<String>(
+            value: 'settings',
+            child: Row(children: [
+              Icon(Icons.settings_outlined, size: 18, color: muted),
+              const SizedBox(width: 10),
+              Text(translate('Settings')),
+            ]),
+          ),
+        if (onLogout != null)
+          PopupMenuItem<String>(
+            value: 'logout',
+            child: Row(children: [
+              Icon(Icons.logout_rounded, size: 18, color: danger),
+              const SizedBox(width: 10),
+              Text(translate('Logout'), style: TextStyle(color: danger)),
+            ]),
+          ),
+      ],
+      child: body,
+    );
+  }
+}
+
+/// Sleek animated Light/Dark pill switch for the ParsiDesk top window bar.
+class PdThemeToggle extends StatefulWidget {
+  final ValueChanged<bool>? onChanged;
+  final bool compact;
+
+  const PdThemeToggle({
+    super.key,
+    this.onChanged,
+    this.compact = false,
+  });
+
+  @override
+  State<PdThemeToggle> createState() => _PdThemeToggleState();
+}
+
+class _PdThemeToggleState extends State<PdThemeToggle> {
+  bool _hovered = false;
+
+  void _toggle(bool isDark) {
+    final nextDark = !isDark;
+    if (widget.onChanged != null) {
+      widget.onChanged!(nextDark);
+    } else {
+      MyTheme.changeDarkMode(nextDark ? ThemeMode.dark : ThemeMode.light);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final w = widget.compact ? 46.0 : 50.0;
+    final h = widget.compact ? 22.0 : 24.0;
+    final thumbSize = widget.compact ? 16.0 : 18.0;
+    final iconSize = widget.compact ? 11.5 : 12.5;
+
+    final trackColor =
+        isDark ? const Color(0xFF182A31) : const Color(0xFFEDE8DC);
+    final borderColor = isDark
+        ? (_hovered ? const Color(0xFF2BB5AC) : const Color(0xFF2B4650))
+        : (_hovered ? const Color(0xFF12807A) : const Color(0xFFD7D0C0));
+    final thumbColor = isDark ? const Color(0xFF2BB5AC) : Colors.white;
+    final activeIconColor =
+        isDark ? const Color(0xFF0D161A) : const Color(0xFFC68B2C);
+    final inactiveIconColor =
+        isDark ? const Color(0xFF6F8891) : const Color(0xFF8A979D);
+
+    return Tooltip(
+      message: translate(isDark ? 'Parsipol Theme' : 'Parsipol Dark Theme'),
+      waitDuration: const Duration(milliseconds: 500),
+      child: Semantics(
+        button: true,
+        toggled: isDark,
+        label: translate(isDark ? 'Parsipol Theme' : 'Parsipol Dark Theme'),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _toggle(isDark),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: w,
+              height: h,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: trackColor,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: borderColor, width: 1),
+              ),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 3.5),
+                          child: Icon(
+                            Icons.wb_sunny_rounded,
+                            size: iconSize - 1,
+                            color: isDark
+                                ? inactiveIconColor
+                                : Colors.transparent,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 3.5),
+                          child: Icon(
+                            Icons.dark_mode_rounded,
+                            size: iconSize - 1,
+                            color: isDark
+                                ? Colors.transparent
+                                : inactiveIconColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    AnimatedAlign(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment:
+                          isDark ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        width: thumbSize,
+                        height: thumbSize,
+                        decoration: BoxDecoration(
+                          color: thumbColor,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark
+                                  ? const Color(0x40050A0C)
+                                  : const Color(0x2214232A),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          isDark
+                              ? Icons.dark_mode_rounded
+                              : Icons.wb_sunny_rounded,
+                          size: iconSize,
+                          color: activeIconColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

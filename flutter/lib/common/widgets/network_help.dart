@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/common/jalali.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
 import 'package:flutter_hbb/common/widgets/help_history.dart';
+import 'package:flutter_hbb/common/widgets/pd_components.dart';
+import 'package:flutter_hbb/common/widgets/staff_directory.dart';
 import 'package:flutter_hbb/desktop/widgets/help_request_dialog.dart';
 import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -35,8 +38,9 @@ class HelpApi {
 
   // The server enforces cross-staff history and feature-management access.
   static const superAdmin = 'm.ghiasi';
+  static bool isGodAdmin = false;
   static bool get isSuperAdmin =>
-      (adminName ?? '').toLowerCase() == superAdmin;
+      isGodAdmin || (adminName ?? '').toLowerCase() == superAdmin;
 
   static Future<HelpResult> _call(String method, String path,
       {Map<String, dynamic>? body, bool auth = false}) async {
@@ -85,6 +89,7 @@ class HelpApi {
       adminName = StaffAuth.helpAdminName.isNotEmpty
           ? StaffAuth.helpAdminName
           : StaffAuth.username;
+      isGodAdmin = StaffAuth.isGodAdmin;
     }
   }
 
@@ -133,6 +138,7 @@ class HelpApi {
     await _call('POST', '/admin-logout', auth: true);
     token = null;
     adminName = null;
+    isGodAdmin = false;
   }
 
   static Future<HelpResult> list() => _call('GET', '/list', auth: true);
@@ -140,9 +146,17 @@ class HelpApi {
   static Future<HelpResult> presence() =>
       _call('GET', '/presence', auth: true);
 
-  static Future<HelpResult> features({bool staff = true}) =>
-      _call('GET', '/features', auth: staff).timeout(const Duration(seconds: 15),
-          onTimeout: () => HelpResult(false, 0, {}));
+  static Future<HelpResult> features({bool staff = true}) async {
+    final r = await _call('GET', '/features', auth: staff).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => HelpResult(false, 0, {}));
+    if (staff && r.ok && r.data.containsKey('is_god_admin')) {
+      final nextGod = r.data['is_god_admin'] == true;
+      isGodAdmin = nextGod;
+      await StaffAuth.syncGodAdmin(nextGod);
+    }
+    return r;
+  }
 
   static Future<HelpResult> managedFeatures() =>
       _call('GET', '/features/manage', auth: true).timeout(
@@ -159,6 +173,31 @@ class HelpApi {
 
   static Future<HelpResult> rename(String id, String name) =>
       _call('POST', '/rename', body: {'id': id, 'name': name}, auth: true);
+
+  static Future<HelpResult> staffOverview({String range = '30d'}) =>
+      _call('POST', '/staff/overview', body: {'range': range}, auth: true)
+          .timeout(const Duration(seconds: 15),
+              onTimeout: () => HelpResult(false, 0, {}));
+
+  static Future<HelpResult> staffDetail(String username,
+          {String range = '30d', int before = 0}) =>
+      _call('POST', '/staff/detail',
+              body: {'username': username, 'range': range, 'before': before},
+              auth: true)
+          .timeout(const Duration(seconds: 15),
+              onTimeout: () => HelpResult(false, 0, {}));
+
+  static Future<HelpResult> updateStaffProfile(Map<String, dynamic> body) =>
+      _call('POST', '/staff/profile', body: body, auth: true).timeout(
+          const Duration(seconds: 15),
+          onTimeout: () => HelpResult(false, 0, {}));
+
+  static Future<HelpResult> labStats(String labId, {String? peerId}) =>
+      _call('POST', '/lab/stats', body: {
+        'lab_id': labId,
+        if (peerId != null && peerId.isNotEmpty) 'id': peerId,
+      }).timeout(const Duration(seconds: 12),
+          onTimeout: () => HelpResult(false, 0, {}));
 }
 
 // ---------------------------------------------------------------- client side
@@ -181,6 +220,7 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
   bool _policyFailed = false;
   String _note = '';
   Timer? _timer;
+  Timer? _elapsedTimer;
   DateTime? _since;
   String _lastId = '';
   String _lastPw = '';
@@ -202,6 +242,7 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
   @override
   void dispose() {
     _timer?.cancel();
+    _elapsedTimer?.cancel();
     if (_on) HelpApi.cancel(_lastId, _lastPw);
     super.dispose();
   }
@@ -259,8 +300,23 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
     );
   }
 
-  Future<StaffEntry?> _pickSupportStaff() => showDialog<StaffEntry>(
-      context: context, builder: (_) => const _StaffPickerDialog());
+  Future<StaffEntry?> _pickSupportStaff() {
+    if (isMobile) {
+      return showModalBottomSheet<StaffEntry>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: PdTokens.surface(context),
+        shape: const RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(PdTokens.radiusLarge)),
+        ),
+        builder: (_) => const _StaffPickerDialog(asSheet: true),
+      );
+    }
+    return showDialog<StaffEntry>(
+        context: context, builder: (_) => const _StaffPickerDialog());
+  }
 
   Future<void> _turnOn() async {
     setState(() => _busy = true);
@@ -311,6 +367,10 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
     });
     _timer?.cancel();
     _timer = Timer.periodic(_refresh, (_) => _tick());
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_on && mounted) setState(() {});
+    });
   }
 
   Future<bool> _send(String name, {String? note}) async {
@@ -362,6 +422,7 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
 
   void _finish(String message) {
     _timer?.cancel();
+    _elapsedTimer?.cancel();
     _target = '';
     _targetName = '';
     if (!mounted) return;
@@ -374,6 +435,7 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
 
   Future<void> _turnOff() async {
     _timer?.cancel();
+    _elapsedTimer?.cancel();
     _target = '';
     _targetName = '';
     setState(() {
@@ -383,28 +445,89 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
     await HelpApi.cancel(_lastId, _lastPw);
   }
 
+  String _elapsedText() {
+    final since = _since;
+    if (since == null) return '00:00';
+    final sec = DateTime.now().difference(since).inSeconds.clamp(0, 3599);
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context);
-    final muted = cs.textTheme.bodySmall?.color?.withOpacity(0.65);
+    final accent = PdTokens.accent(context);
+    final muted = PdTokens.muted(context);
+    final pardis = PdTokens.isPardis(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: cs.cardColor,
-        borderRadius: BorderRadius.circular(16),
+        color: PdTokens.surface(context),
+        borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
         border: Border.all(
-            color: _on ? cs.colorScheme.secondary : cs.dividerColor,
-            width: _on ? 1.4 : 1),
+            color: _on ? accent : PdTokens.border(context),
+            width: _on ? 1.5 : 1),
+        boxShadow: pardis
+            ? const [
+                BoxShadow(
+                    color: Color(0x1214232A),
+                    blurRadius: 20,
+                    offset: Offset(0, 6))
+              ]
+            : null,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Icon(Icons.support_agent_rounded, color: cs.primaryColor, size: 26),
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.support_agent_rounded, color: accent, size: 20),
+          ),
           const SizedBox(width: 10),
-          Expanded(child: Text(translate('Parsipol support'),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
+          Expanded(
+              child: Text(translate('Parsipol support'),
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700))),
         ]),
-        if (_note.isNotEmpty) ...[
+        if (_on && _note.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: accent.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
+              border: Border.all(color: accent.withOpacity(0.22)),
+            ),
+            child: Row(children: [
+              Icon(Icons.circle, size: 8, color: PdTokens.success(context)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(_note,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodyMedium?.color,
+                        fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _elapsedText(),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ]),
+          ),
+        ] else if (_note.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(_note, style: TextStyle(fontSize: 12, color: muted)),
         ],
@@ -412,16 +535,20 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
         if (_busy || _policyLoading)
           const LinearProgressIndicator(minHeight: 2)
         else if (_on)
-          OutlinedButton.icon(onPressed: _turnOff,
+          OutlinedButton.icon(
+              onPressed: _turnOff,
               icon: const Icon(Icons.close_rounded, size: 18),
               label: Text(translate('Cancel')))
         else if (_available)
-          FilledButton.icon(onPressed: _turnOn,
+          FilledButton.icon(
+              onPressed: _turnOn,
               icon: const Icon(Icons.support_agent_rounded, size: 18),
               label: Text(translate('Request support')))
         else ...[
-          Text(translate(_policyFailed ? 'Cannot reach the server'
-              : 'Features disabled by administrator'),
+          Text(
+              translate(_policyFailed
+                  ? 'Cannot reach the server'
+                  : 'Features disabled by administrator'),
               style: TextStyle(fontSize: 12, color: muted)),
           TextButton(onPressed: _loadPolicy, child: Text(translate('Refresh'))),
         ],
@@ -454,7 +581,10 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
   Map<String, dynamic>? _features;
   bool _loading = false;
   bool _failed = false;
+  DateTime? _featuresLoadedAt;
+  String _lastQueueSig = '';
   final _historyKey = GlobalKey<HelpHistoryViewState>();
+  final _staffKey = GlobalKey<StaffDirectoryViewState>();
   Timer? _timer;
 
   bool get _signedIn => HelpApi.token != null;
@@ -498,45 +628,76 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
         if (_allows('support_queue')) 0,
         if (_allows('history')) 1,
         if (_allows('online')) 2,
+        if (_allows('staff_profiles')) 3,
       ];
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceFeatures = false}) async {
     if (_loading) return;
-    setState(() => _loading = true);
-    final policy = await HelpApi.features();
-    if (!mounted) return;
-    if (!policy.ok) {
-      if (policy.status == 401) _timer?.cancel();
-      setState(() {
-        _loading = false;
-        _failed = true;
-        _features = null;
-        _items = [];
-        _inProgress = [];
-      });
-      return;
+    final needFeatures = forceFeatures ||
+        _features == null ||
+        _featuresLoadedAt == null ||
+        DateTime.now().difference(_featuresLoadedAt!) >=
+            const Duration(seconds: 60);
+    if (_features == null || forceFeatures) {
+      setState(() => _loading = true);
+    } else {
+      _loading = true;
     }
-    setState(() {
-      _features = Map<String, dynamic>.from(policy.data['features'] as Map);
-      _failed = false;
-      if (!_sections.contains(_section)) {
-        _section = _sections.isEmpty ? 0 : _sections.first;
+    if (needFeatures) {
+      final policy = await HelpApi.features();
+      if (!mounted) return;
+      if (!policy.ok) {
+        if (policy.status == 401) _timer?.cancel();
+        setState(() {
+          _loading = false;
+          _failed = true;
+          _features = null;
+          _featuresLoadedAt = null;
+          _lastQueueSig = '';
+          _items = [];
+          _inProgress = [];
+        });
+        return;
       }
-    });
-    final r = _allows('support_queue')
+      _featuresLoadedAt = DateTime.now();
+      final nextFeatures =
+          Map<String, dynamic>.from(policy.data['features'] as Map);
+      final featuresChanged =
+          _features == null || jsonEncode(_features) != jsonEncode(nextFeatures);
+      if (featuresChanged || _failed) {
+        setState(() {
+          _features = nextFeatures;
+          _failed = false;
+          if (!_sections.contains(_section)) {
+            _section = _sections.isEmpty ? 0 : _sections.first;
+          }
+        });
+      }
+    }
+    final shouldFetchQueue = _allows('support_queue') &&
+        (_section == 0 || forceFeatures || _lastQueueSig.isEmpty);
+    final r = shouldFetchQueue
         ? await HelpApi.list().timeout(const Duration(seconds: 15),
             onTimeout: () => HelpResult(false, 0, {}))
         : null;
     if (!mounted) return;
     if (r?.status == 401) _timer?.cancel();
+    final failed = r != null && !r.ok;
+    final rawReqs = r?.data['requests'] as List? ?? const [];
+    final sig = shouldFetchQueue ? jsonEncode(rawReqs) : _lastQueueSig;
+    final changed =
+        failed != _failed || (shouldFetchQueue && sig != _lastQueueSig);
+    _loading = false;
+    if (!changed && !forceFeatures) return;
     setState(() {
-      _loading = false;
-      _failed = r != null && !r.ok;
-      final all = (r?.data['requests'] as List? ?? [])
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      _items = all.where((e) => e['status'] == 'waiting').toList();
-      _inProgress = all.where((e) => e['status'] == 'claimed').toList();
+      _failed = failed;
+      if (shouldFetchQueue) {
+        _lastQueueSig = sig;
+        final all =
+            rawReqs.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _items = all.where((e) => e['status'] == 'waiting').toList();
+        _inProgress = all.where((e) => e['status'] == 'claimed').toList();
+      }
     });
   }
 
@@ -759,93 +920,157 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
       (0, 'Support requests', Icons.inbox_rounded),
       (1, 'Support history', Icons.history_rounded),
       (2, 'Who is online', Icons.people_alt_outlined),
+      (3, 'Staff', Icons.badge_outlined),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: AlignmentDirectional.topStart,
-              end: AlignmentDirectional.bottomEnd,
-              colors: [accent, Color.lerp(accent, const Color(0xFF14232A), 0.45)!],
+        LayoutBuilder(builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 520;
+          final connectBtn = widget.dashboard &&
+                  widget.onOpenConnections != null
+              ? OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white.withOpacity(0.10),
+                      side: BorderSide(color: Colors.white.withOpacity(0.38)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(PdTokens.radiusControl))),
+                  onPressed: widget.onOpenConnections,
+                  icon: const Icon(Icons.desktop_windows_outlined, size: 17),
+                  label: Text(translate('Connect by code')))
+              : null;
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: Theme.of(context).brightness == Brightness.dark
+                    ? const [Color(0xFF167B75), Color(0xFF0E3D3F)]
+                    : [
+                        accent,
+                        Color.lerp(accent, const Color(0xFF14232A), 0.45)!,
+                      ],
+              ),
+              borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
+              border: Border.all(color: Colors.white.withOpacity(0.15)),
+              boxShadow: [
+                BoxShadow(
+                    color: accent.withOpacity(0.14),
+                    blurRadius: 18,
+                    offset: const Offset(0, 6)),
+              ],
             ),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.15)),
-            boxShadow: [BoxShadow(color: accent.withOpacity(0.14),
-                blurRadius: 20, offset: const Offset(0, 8))],
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withOpacity(0.16))),
-                child: const Icon(Icons.support_agent_rounded,
-                    color: Colors.white, size: 26),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(translate(widget.dashboard ? 'Parsipol support' : 'Network admin'),
-                      style: const TextStyle(color: Colors.white,
-                          fontSize: 21, fontWeight: FontWeight.w700, height: 1.5)),
-                  const SizedBox(height: 4),
-                  Text(HelpApi.isSuperAdmin
-                      ? translate('Super administrator')
-                      : StaffAuth.fullName.isNotEmpty
-                          ? StaffAuth.fullName
-                          : HelpApi.adminName ?? '',
-                      textDirection: !HelpApi.isSuperAdmin && StaffAuth.fullName.isEmpty
-                          ? TextDirection.ltr : null,
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12,
-                          color: Colors.white.withOpacity(0.82))),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                              color: Colors.white.withOpacity(0.18))),
+                      child: const Icon(Icons.support_agent_rounded,
+                          color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                translate(widget.dashboard
+                                    ? 'Parsipol support'
+                                    : 'Network admin'),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.35)),
+                            const SizedBox(height: 2),
+                            Text(
+                                HelpApi.isGodAdmin
+                                    ? translate('God administrator')
+                                    : HelpApi.isSuperAdmin
+                                        ? translate('Super administrator')
+                                        : StaffAuth.fullName.isNotEmpty
+                                            ? StaffAuth.fullName
+                                            : HelpApi.adminName ?? '',
+                                textDirection: !HelpApi.isSuperAdmin &&
+                                        StaffAuth.fullName.isEmpty
+                                    ? TextDirection.ltr
+                                    : null,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white.withOpacity(0.84))),
+                          ]),
+                    ),
+                    if (wide && connectBtn != null) ...[
+                      connectBtn,
+                      const SizedBox(width: 6),
+                    ],
+                    IconButton(
+                        color: Colors.white,
+                        disabledColor: Colors.white54,
+                        constraints:
+                            const BoxConstraints(minWidth: 36, minHeight: 36),
+                        padding: const EdgeInsets.all(8),
+                        tooltip: translate('Refresh'),
+                        onPressed: _loading
+                            ? null
+                            : () {
+                                _load(forceFeatures: true);
+                                _historyKey.currentState?.reload();
+                                _staffKey.currentState?.reload();
+                              },
+                        icon: const Icon(Icons.refresh_rounded, size: 20)),
+                    if (_allows('staff_profiles'))
+                      IconButton(
+                          color: Colors.white,
+                          constraints:
+                              const BoxConstraints(minWidth: 36, minHeight: 36),
+                          padding: const EdgeInsets.all(8),
+                          tooltip: translate('My profile'),
+                          onPressed: () async {
+                            final saved = await showStaffProfileEditor(context);
+                            if (saved == true && mounted) {
+                              _staffKey.currentState?.reload();
+                            }
+                          },
+                          icon: const Icon(Icons.account_circle_outlined,
+                              size: 20)),
+                    if (HelpApi.isSuperAdmin)
+                      IconButton(
+                          color: Colors.white,
+                          constraints:
+                              const BoxConstraints(minWidth: 36, minHeight: 36),
+                          padding: const EdgeInsets.all(8),
+                          tooltip: translate('App features'),
+                          onPressed: () => showAppFeatures(context),
+                          icon: const Icon(Icons.tune_rounded, size: 20)),
+                    if (!widget.dashboard)
+                      IconButton(
+                          color: Colors.white,
+                          tooltip: translate('Logout'),
+                          onPressed: _signOut,
+                          icon: const Icon(Icons.logout_rounded, size: 20)),
+                  ]),
+                  if (!wide && connectBtn != null) ...[
+                    const SizedBox(height: 10),
+                    connectBtn,
+                  ],
                 ]),
-              ),
-              IconButton(
-                color: Colors.white,
-                disabledColor: Colors.white54,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                padding: const EdgeInsets.all(8),
-                tooltip: translate('Refresh'),
-                onPressed: _loading ? null : () {
-                  _load();
-                  _historyKey.currentState?.reload();
-                },
-                icon: const Icon(Icons.refresh_rounded, size: 20)),
-              if (HelpApi.isSuperAdmin)
-                IconButton(color: Colors.white,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                    padding: const EdgeInsets.all(8),
-                    tooltip: translate('App features'),
-                    onPressed: () => showAppFeatures(context),
-                    icon: const Icon(Icons.tune_rounded, size: 20)),
-              if (!widget.dashboard)
-                IconButton(color: Colors.white, tooltip: translate('Logout'),
-                    onPressed: _signOut,
-                    icon: const Icon(Icons.logout_rounded, size: 20)),
-            ]),
-            if (widget.dashboard && widget.onOpenConnections != null) ...[
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: Colors.transparent,
-                    side: BorderSide(color: Colors.white.withOpacity(0.45)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                onPressed: widget.onOpenConnections,
-                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
-                label: Text(translate('Connect by code'))),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 18),
+          );
+        }),
+        const SizedBox(height: 12),
         if (_features != null)
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final tab in tabs)
@@ -854,10 +1079,11 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                   showCheckmark: false,
                   selected: _section == tab.$1,
                   selectedColor: accent,
-                  backgroundColor: theme.cardColor.withOpacity(0.94),
+                  backgroundColor: PdTokens.surface(context),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius:
+                          BorderRadius.circular(PdTokens.radiusControl),
                       side: BorderSide(color: _section == tab.$1
                           ? accent : PdTokens.border(context))),
                   labelStyle: TextStyle(fontWeight: FontWeight.w600,
@@ -884,10 +1110,13 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                       ));
                     } else {
                       setState(() => _section = tab.$1);
+                      if (tab.$1 == 0 && _items.isEmpty && _inProgress.isEmpty) {
+                        _load();
+                      }
                     }
                   }),
           ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Expanded(
           child: _features == null
               ? Center(child: _loading
@@ -904,6 +1133,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                   : switch (_section) {
                       1 => HelpHistoryView(key: _historyKey),
                       2 => const _PresenceView(),
+                      3 => StaffDirectoryView(key: _staffKey),
                       _ => _tickets(context),
                     },
         ),
@@ -924,17 +1154,17 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
       );
     }
     if (_items.isEmpty && _inProgress.isEmpty) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.check_circle_outline, size: 40, color: muted),
-          const SizedBox(height: 8),
-          Text(translate('No systems need help'),
-              style: TextStyle(color: muted)),
-        ]),
+      return const PdEmptyState(
+        icon: Icons.check_circle_outline_rounded,
+        message: 'No systems need help',
       );
     }
-    return ListView(
-      children: [
+    return RefreshIndicator(
+      color: PdTokens.accent(context),
+      onRefresh: () => _load(forceFeatures: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
         if (_items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -957,13 +1187,14 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
           for (final it in _inProgress) _inProgressRow(context, it),
         ],
       ],
+      ),
     );
   }
 
   Widget _ticketCard(
       BuildContext context, Map<String, dynamic> it, int priority) {
-    final theme = Theme.of(context);
     final muted = PdTokens.muted(context);
+    final pardis = PdTokens.isPardis(context);
     const f = TehranFormat(false);
     final name = (it['name'] ?? '') as String;
     final wait = it['waiting_sec'] as int?;
@@ -972,91 +1203,186 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
     final created = parseServerTime(it['created_at']);
     final labName = (it['lab_name'] ?? '') as String;
     final labId = it['lab_id'] as int? ?? 0;
+    final radius = BorderRadius.circular(PdTokens.cardRadius(context));
     return Material(
-      color: theme.cardColor.withOpacity(0.96),
-      borderRadius: BorderRadius.circular(20),
+      color: PdTokens.surface(context),
+      borderRadius: radius,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: radius,
         onTap: () => _connect(it),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: radius,
             border: Border.all(
                 color: first ? color.withOpacity(0.55) : PdTokens.border(context),
-                width: first ? 1.4 : 1),
+                width: first ? 1.5 : 1),
+            boxShadow: pardis
+                ? const [
+                    BoxShadow(
+                        color: Color(0x0E14232A),
+                        blurRadius: 18,
+                        offset: Offset(0, 6))
+                  ]
+                : null,
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 36,
+                height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                    color: color.withOpacity(0.10),
-                    borderRadius: BorderRadius.circular(12)),
-                child: Text('$priority', textDirection: TextDirection.ltr,
-                    style: TextStyle(color: color,
-                        fontWeight: FontWeight.w700, fontSize: 16)),
+                    color: color.withOpacity(0.11),
+                    borderRadius: BorderRadius.circular(PdTokens.radiusSmall)),
+                child: Text('$priority',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
               ),
               const SizedBox(width: 12),
-              Expanded(child: Text(name.isEmpty ? it['id'] as String : name,
-                  textDirection: name.isEmpty ? TextDirection.ltr : null,
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+              Expanded(
+                  child: Text(name.isEmpty ? it['id'] as String : name,
+                      textDirection: name.isEmpty ? TextDirection.ltr : null,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700))),
               if (first) ...[
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(color: color.withOpacity(0.10),
-                      borderRadius: BorderRadius.circular(10)),
-                  child: Text(translate('Priority'), style: TextStyle(
-                      color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: color.withOpacity(0.11),
+                      borderRadius: BorderRadius.circular(PdTokens.radiusPill)),
+                  child: Text(translate('Priority'),
+                      style: TextStyle(
+                          color: color,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600)),
                 ),
               ],
             ]),
             const SizedBox(height: 10),
-            Text('${it['ip']}  ·  ${it['id']}',
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontSize: 12, color: muted, letterSpacing: 0.3)),
-            if (labName.isNotEmpty || labId > 0) ...[
-              const SizedBox(height: 4),
-              Wrap(spacing: 6, children: [
-                Text('${translate('Lab')}: $labName',
-                    style: TextStyle(fontSize: 12, color: muted)),
-                if (labId > 0) Text('($labId)', textDirection: TextDirection.ltr,
-                    style: TextStyle(fontSize: 12, color: muted)),
-              ]),
-            ],
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${it['ip']}  ·  ${it['id']}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: muted,
+                        letterSpacing: 0.3,
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+                if (labName.isNotEmpty || labId > 0)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: PdTokens.subtle(context),
+                      borderRadius: BorderRadius.circular(PdTokens.radiusXs),
+                      border: Border.all(color: PdTokens.border(context)),
+                    ),
+                    child: Wrap(
+                        spacing: 5,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Icon(Icons.science_outlined, size: 13, color: muted),
+                          Text('${translate('Lab')}: $labName',
+                              style: TextStyle(fontSize: 11.5, color: muted)),
+                          if (labId > 0)
+                            Text('($labId)',
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: muted,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ])),
+                        ]),
+                  ),
+              ],
+            ),
             if ((it['note'] ?? '') != '') ...[
-              const SizedBox(height: 8),
-              Text(it['note'] as String, maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13, height: 1.6)),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: PdTokens.subtle(context),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
+                  border: Border.all(color: PdTokens.border(context)),
+                ),
+                child: Text(it['note'] as String,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, height: 1.55)),
+              ),
             ],
-            const SizedBox(height: 10),
-            Wrap(alignment: WrapAlignment.spaceBetween,
+            const SizedBox(height: 12),
+            Wrap(
+                alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12, runSpacing: 6, children: [
-              Text('${translate('Waiting')}: ${formatDuration(context, wait)}'
-                  '${created == null ? '' : '  ·  \u2066${f.time(created)}\u2069'}',
-                  style: TextStyle(fontSize: 12, color: color,
-                      fontWeight: FontWeight.w600)),
-              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                if (it['has_shot'] == true)
-                  IconButton(tooltip: translate('Screenshot'),
-                      onPressed: () => _showShot(it),
-                      icon: Icon(Icons.image_outlined, size: 20, color: muted)),
-                IconButton(tooltip: translate('Rename'),
-                    onPressed: () => _rename(it),
-                    icon: Icon(Icons.edit_outlined, size: 18, color: muted)),
-                const SizedBox(width: 4),
-                ElevatedButton.icon(
-                    onPressed: () => _connect(it),
-                    icon: const Icon(Icons.desktop_windows_outlined, size: 16),
-                    label: Text(translate('Accept'))),
-              ]),
-            ]),
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.10),
+                      borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.schedule_rounded, size: 14, color: color),
+                      const SizedBox(width: 5),
+                      Text(
+                          '${translate('Waiting')}: ${formatDuration(context, wait)}'
+                          '${created == null ? '' : '  ·  \u2066${f.time(created)}\u2069'}',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: color,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                    ]),
+                  ),
+                  Wrap(
+                      spacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (it['has_shot'] == true)
+                          OutlinedButton.icon(
+                            onPressed: () => _showShot(it),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: const Size(0, 34),
+                            ),
+                            icon: const Icon(Icons.image_outlined, size: 16),
+                            label: Text(translate('Screenshot'),
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                        IconButton(
+                            tooltip: translate('Rename'),
+                            onPressed: () => _rename(it),
+                            icon: Icon(Icons.edit_outlined,
+                                size: 18, color: muted)),
+                        ElevatedButton.icon(
+                            onPressed: () => _connect(it),
+                            icon: const Icon(Icons.desktop_windows_outlined,
+                                size: 16),
+                            label: Text(translate('Accept'))),
+                      ]),
+                ]),
           ]),
         ),
       ),
@@ -1064,20 +1390,20 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
   }
 
   Widget _inProgressRow(BuildContext context, Map<String, dynamic> it) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.color?.withOpacity(0.65);
+    final muted = PdTokens.muted(context);
+    final success = PdTokens.success(context);
     final name = (it['name'] ?? '') as String;
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.green.withOpacity(0.06),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.green.withOpacity(0.25)),
+          color: success.withOpacity(0.07),
+          borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+          border: Border.all(color: success.withOpacity(0.28)),
         ),
         child: Row(children: [
-          const Icon(Icons.headset_mic_outlined, color: Colors.green, size: 20),
+          Icon(Icons.headset_mic_outlined, color: success, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Text(name.isEmpty ? it['id'] as String : name,
@@ -1189,7 +1515,8 @@ void openAdminPanel(BuildContext context) {
 // ------------------------------------------------------- support staff picker
 
 class _StaffPickerDialog extends StatefulWidget {
-  const _StaffPickerDialog();
+  final bool asSheet;
+  const _StaffPickerDialog({this.asSheet = false});
 
   @override
   State<_StaffPickerDialog> createState() => _StaffPickerDialogState();
@@ -1237,95 +1564,211 @@ class _StaffPickerDialogState extends State<_StaffPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.65);
+    final muted = PdTokens.muted(context);
+    final accent = PdTokens.accent(context);
+    final success = PdTokens.success(context);
+    final size = MediaQuery.sizeOf(context);
     final q = _query.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? _staff
-        : _staff
-            .where((s) =>
-                s.displayName.toLowerCase().contains(q) ||
-                s.username.toLowerCase().contains(q))
-            .toList();
-    return AlertDialog(
-      title: Text(translate('Choose support staff')),
-      content: SizedBox(
-        width: 420,
-        height: 480,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(translate('Who should help you?'),
+    final shown = (q.isEmpty
+            ? List<StaffEntry>.of(_staff)
+            : _staff
+                .where((s) =>
+                    s.displayName.toLowerCase().contains(q) ||
+                    s.username.toLowerCase().contains(q))
+                .toList())
+      ..sort((a, b) {
+        if (a.online != b.online) return a.online ? -1 : 1;
+        return a.displayName.compareTo(b.displayName);
+      });
+    final onlineCount = _staff.where((s) => s.online).length;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text(translate('Who should help you?'),
                 style: TextStyle(fontSize: 13, color: muted)),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _search,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: translate('Search staff'),
-                prefixIcon: const Icon(Icons.search, size: 20),
-                isDense: true,
+          ),
+          if (onlineCount > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: success.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(PdTokens.radiusPill),
               ),
-              onChanged: (v) => setState(() => _query = v),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.circle, size: 7, color: success),
+                const SizedBox(width: 5),
+                Text('$onlineCount ${translate('Online')}',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: success)),
+              ]),
             ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error.isNotEmpty
+        ]),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _search,
+          autofocus: !widget.asSheet,
+          decoration: InputDecoration(
+            hintText: translate('Search staff'),
+            prefixIcon: const Icon(Icons.search, size: 20),
+            isDense: true,
+          ),
+          onChanged: (v) => setState(() => _query = v),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error.isNotEmpty
+                  ? Center(
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_error,
+                                style: TextStyle(fontSize: 13, color: muted)),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                                onPressed: _load,
+                                child: Text(translate('Retry'))),
+                          ]))
+                  : shown.isEmpty
                       ? Center(
-                          child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_error,
-                                    style:
-                                        TextStyle(fontSize: 13, color: muted)),
-                                const SizedBox(height: 12),
-                                OutlinedButton(
-                                    onPressed: _load,
-                                    child: Text(translate('Retry'))),
-                              ]))
-                      : shown.isEmpty
-                          ? Center(
-                              child: Text(translate('No results'),
-                                  style: TextStyle(fontSize: 13, color: muted)))
-                          : ListView.builder(
-                              itemCount: shown.length,
-                              itemBuilder: (context, i) {
-                                final s = shown[i];
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: PdTokens.accent(context)
-                                        .withOpacity(0.12),
-                                    child: Icon(Icons.person_rounded,
-                                        size: 20,
-                                        color: PdTokens.accent(context)),
+                          child: Text(translate('No results'),
+                              style: TextStyle(fontSize: 13, color: muted)))
+                      : ListView.separated(
+                          itemCount: shown.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 6),
+                          itemBuilder: (context, i) {
+                            final s = shown[i];
+                            return Material(
+                              color: PdTokens.surface(context),
+                              borderRadius: BorderRadius.circular(
+                                  PdTokens.radiusControl),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                    PdTokens.radiusControl),
+                                onTap: () => Navigator.pop(context, s),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(
+                                        PdTokens.radiusControl),
+                                    border: Border.all(
+                                        color: s.online
+                                            ? success.withOpacity(0.32)
+                                            : PdTokens.border(context)),
                                   ),
-                                  title: Row(children: [
-                                    Flexible(
-                                      child: Text(s.displayName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis),
+                                  child: Row(children: [
+                                    CircleAvatar(
+                                      radius: 18,
+                                      backgroundColor: accent.withOpacity(0.12),
+                                      child: Icon(Icons.person_rounded,
+                                          size: 20, color: accent),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(s.displayName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w600)),
+                                          Text(s.username,
+                                              textDirection: TextDirection.ltr,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  fontSize: 12, color: muted)),
+                                        ],
+                                      ),
                                     ),
                                     if (s.online) ...[
-                                      const SizedBox(width: 6),
-                                      Tooltip(
-                                        message: translate('Online'),
-                                        child: const Icon(Icons.lightbulb,
-                                            size: 16, color: Colors.green),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: success.withOpacity(0.12),
+                                          borderRadius: BorderRadius.circular(
+                                              PdTokens.radiusPill),
+                                        ),
+                                        child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.circle,
+                                                  size: 7, color: success),
+                                              const SizedBox(width: 4),
+                                              Text(translate('Online'),
+                                                  style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: success)),
+                                            ]),
                                       ),
                                     ],
                                   ]),
-                                  subtitle: Text(s.username,
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                          fontSize: 12, color: muted)),
-                                  onTap: () => Navigator.pop(context, s),
-                                );
-                              },
-                            ),
-            ),
-          ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
         ),
+      ],
+    );
+    if (widget.asSheet) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+            18, 10, 18, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: SizedBox(
+          height: size.height * 0.78,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: PdTokens.border(context),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(children: [
+                Expanded(
+                  child: Text(translate('Choose support staff'),
+                      style: PdTokens.sectionTitle(context)),
+                ),
+                IconButton(
+                  tooltip: translate('Cancel'),
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
+    }
+    return AlertDialog(
+      title: Text(translate('Choose support staff')),
+      content: SizedBox(
+        width: math.min(440.0, size.width - 48),
+        height: math.min(500.0, size.height * 0.72),
+        child: body,
       ),
       actions: [
         TextButton(
@@ -1345,6 +1788,9 @@ class _PresenceView extends StatefulWidget {
 }
 
 class _PresenceViewState extends State<_PresenceView> {
+  final _search = TextEditingController();
+  String _query = '';
+  String _filter = 'all'; // 'all' | 'staff' | 'labs'
   List<Map<String, dynamic>> _staff = [];
   List<Map<String, dynamic>> _labs = [];
   bool _loading = false;
@@ -1361,6 +1807,7 @@ class _PresenceViewState extends State<_PresenceView> {
   @override
   void dispose() {
     _timer?.cancel();
+    _search.dispose();
     super.dispose();
   }
 
@@ -1395,11 +1842,30 @@ class _PresenceViewState extends State<_PresenceView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.color?.withOpacity(0.65);
+    final muted = PdTokens.muted(context);
+    final accent = PdTokens.accent(context);
     const f = TehranFormat(false);
-    final staffOnline = _staff.where((e) => e['online'] == true).length;
-    final labsOnline = _labs.where((e) => e['online'] == true).length;
+    final q = _query.trim().toLowerCase();
+    final filteredStaff = q.isEmpty
+        ? _staff
+        : _staff
+            .where((e) =>
+                ((e['full_name'] ?? '') as String).toLowerCase().contains(q) ||
+                ((e['username'] ?? '') as String).toLowerCase().contains(q))
+            .toList();
+    final filteredLabs = q.isEmpty
+        ? _labs
+        : _labs
+            .where((e) =>
+                ((e['name'] ?? '') as String).toLowerCase().contains(q) ||
+                '${e['id'] ?? ''}'.toLowerCase().contains(q))
+            .toList();
+    final showStaff = _filter == 'all' || _filter == 'staff';
+    final showLabs = _filter == 'all' || _filter == 'labs';
+    final staffOnline = filteredStaff.length;
+    final labsOnline = filteredLabs.length;
+    final hasAnyVisible =
+        (showStaff && staffOnline > 0) || (showLabs && labsOnline > 0);
 
     if (_failed && _staff.isEmpty && _labs.isEmpty) {
       return Center(
@@ -1414,11 +1880,30 @@ class _PresenceViewState extends State<_PresenceView> {
       );
     }
 
+    Widget grid(List<Widget> tiles) => LayoutBuilder(
+          builder: (context, constraints) {
+            final cols = constraints.maxWidth >= 640 ? 2 : 1;
+            if (cols == 1) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tiles);
+            }
+            final width = (constraints.maxWidth - 10) / 2;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 0,
+              children: [
+                for (final tile in tiles) SizedBox(width: width, child: tile),
+              ],
+            );
+          },
+        );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Icon(Icons.wifi_tethering_rounded, color: theme.primaryColor),
+          Icon(Icons.wifi_tethering_rounded, color: accent),
           const SizedBox(width: 8),
           Expanded(
             child: Text(translate('Who is online'),
@@ -1437,27 +1922,78 @@ class _PresenceViewState extends State<_PresenceView> {
                 icon: const Icon(Icons.refresh, size: 20)),
         ]),
         const SizedBox(height: 8),
+        TextField(
+          controller: _search,
+          onChanged: (v) => setState(() => _query = v),
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 19),
+            hintText: translate('Search'),
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    },
+                  ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          _FilterPill(
+            label: translate('All'),
+            selected: _filter == 'all',
+            onTap: () => setState(() => _filter = 'all'),
+          ),
+          _FilterPill(
+            label: translate('Parsipol staff'),
+            selected: _filter == 'staff',
+            onTap: () => setState(() => _filter = 'staff'),
+          ),
+          _FilterPill(
+            label: translate('Labs'),
+            selected: _filter == 'labs',
+            onTap: () => setState(() => _filter = 'labs'),
+          ),
+        ]),
+        const SizedBox(height: 8),
         Expanded(
-          child: ListView(
-            children: [
-              if (staffOnline == 0 && labsOnline == 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(translate('No one is online'),
-                      style: TextStyle(fontSize: 13, color: muted)),
+          child: RefreshIndicator(
+            color: accent,
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+              if (!hasAnyVisible)
+                PdEmptyState(
+                  icon: q.isNotEmpty
+                      ? Icons.search_off_rounded
+                      : Icons.wifi_tethering_off_rounded,
+                  message: q.isNotEmpty ? 'No results' : 'No one is online',
                 ),
-              _sectionHeader(
-                  translate('Parsipol staff'), staffOnline, f, muted),
-              ..._staff.map((e) => _presenceTile(
-                  (e['full_name'] ?? '') as String,
-                  (e['username'] ?? '') as String,
-                  Icons.support_agent_rounded,
-                  muted)),
-              const SizedBox(height: 12),
-              _sectionHeader(translate('Labs'), labsOnline, f, muted),
-              ..._labs.map((e) => _presenceTile((e['name'] ?? '') as String,
-                  '${e['id'] ?? ''}', Icons.science_outlined, muted)),
+              if (showStaff && (staffOnline > 0 || q.isEmpty)) ...[
+                _sectionHeader(
+                    translate('Parsipol staff'), staffOnline, f, muted),
+                grid(filteredStaff
+                    .map((e) => _presenceTile(
+                        (e['full_name'] ?? '') as String,
+                        (e['username'] ?? '') as String,
+                        Icons.support_agent_rounded,
+                        muted))
+                    .toList()),
+              ],
+              if (showStaff && showLabs) const SizedBox(height: 10),
+              if (showLabs && (labsOnline > 0 || q.isEmpty)) ...[
+                _sectionHeader(translate('Labs'), labsOnline, f, muted),
+                grid(filteredLabs
+                    .map((e) => _presenceTile((e['name'] ?? '') as String,
+                        '${e['id'] ?? ''}', Icons.science_outlined, muted))
+                    .toList()),
+              ],
             ],
+            ),
           ),
         ),
       ],
@@ -1550,8 +2086,10 @@ class _AppFeatureSettingsState extends State<AppFeatureSettings> {
     'support_queue': 'Handle support requests',
     'history': 'Support history',
     'online': 'Who is online',
+    'staff_profiles': 'Staff profiles & stats',
     'support_requests': 'Request support',
     'staff_approval': 'Staff approval bypass',
+    'lab_stats': 'Lab support summary',
   };
 
   @override
@@ -1643,12 +2181,60 @@ class _AppFeatureSettingsState extends State<AppFeatureSettings> {
                       ? Text(translate('Bypasses click-only approval for verified staff with a valid password.'))
                       : feature == 'history'
                           ? Text(translate('Hides browsing only; sessions are still recorded.'))
-                          : null,
+                          : feature == 'lab_stats'
+                              ? Text(translate('Shows support sessions count and total hours on the lab home screen.'))
+                              : null,
                   value: _roles![role][feature] == true,
                   onChanged: _busy ? null : (v) => _save(role, feature as String, v)),
             ]),
           ),
         ],
     ]);
+  }
+}
+
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PdTokens.accent(context);
+    final radius = BorderRadius.circular(PdTokens.radiusPill);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? accent : PdTokens.surface(context),
+            borderRadius: radius,
+            border: Border.all(
+                color: selected ? accent : PdTokens.border(context)),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected
+                  ? Colors.white
+                  : Theme.of(context).textTheme.bodyMedium?.color,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

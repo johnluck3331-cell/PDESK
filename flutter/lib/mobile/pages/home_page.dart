@@ -8,6 +8,7 @@ import '../../common/staff_auth.dart';
 import '../../common/widgets/chat_page.dart';
 import '../../common/widgets/network_help.dart';
 import '../../desktop/widgets/pardis_art.dart';
+import '../../desktop/widgets/parsidesk_brand.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
@@ -95,30 +96,50 @@ class HomePageState extends State<HomePage> {
           appBar: AppBar(
             centerTitle: true,
             title: appTitle(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
+            actions: [
+              const Padding(
+                padding: EdgeInsetsDirectional.only(end: 8),
+                child: Center(child: PdThemeToggle()),
+              ),
+              ..._pages.elementAt(_selectedIndex).appBarActions,
+            ],
+            bottom: PdTokens.isPardis(context)
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(1),
+                    child: Divider(height: 1, color: PdTokens.border(context)),
+                  )
+                : null,
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: navigationBarKey,
-            items: _pages
-                .map((page) =>
-                    BottomNavigationBarItem(icon: page.icon, label: page.title))
-                .toList(),
-            currentIndex: _selectedIndex,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
-            unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                _selectedIndex = index;
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
+          bottomNavigationBar: Container(
+            decoration: PdTokens.isPardis(context)
+                ? BoxDecoration(
+                    border: Border(
+                        top: BorderSide(color: PdTokens.border(context))),
+                  )
+                : null,
+            child: BottomNavigationBar(
+              key: navigationBarKey,
+              items: _pages
+                  .map((page) => BottomNavigationBarItem(
+                      icon: page.icon, label: page.title))
+                  .toList(),
+              currentIndex: _selectedIndex,
+              type: BottomNavigationBarType.fixed,
+              selectedItemColor: PdTokens.accent(context),
+              unselectedItemColor: PdTokens.muted(context),
+              onTap: (index) => setState(() {
+                // close chat overlay when go chat page
+                if (_selectedIndex != index) {
+                  _selectedIndex = index;
+                  if (isChatPageCurrentTab) {
+                    gFFI.chatModel.hideChatIconOverlay();
+                    gFFI.chatModel.hideChatWindowOverlay();
+                    gFFI.chatModel.mobileClearClientUnread(
+                        gFFI.chatModel.currentKey.connId);
+                  }
                 }
-              }
-            }),
+              }),
+            ),
           ),
           body: _pages.elementAt(_selectedIndex),
         ));
@@ -187,7 +208,7 @@ class _SupportPage extends StatelessWidget implements PageShape {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-        if (MyTheme.isPardis)
+        if (PdTokens.isPardis(context))
           const Positioned(left: 0, right: 0, bottom: 0, height: 190,
               child: ParsiDeskBottomArt()),
         Positioned.fill(child: NetworkAdminPanel(
