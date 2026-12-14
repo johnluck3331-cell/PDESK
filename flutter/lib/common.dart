@@ -1001,10 +1001,14 @@ class MyTheme {
 
   static Future<void> changeDarkMode(ThemeMode mode) async {
     final normalized = mode == ThemeMode.dark ? ThemeMode.dark : ThemeMode.light;
-    Get.changeThemeMode(normalized);
-    if (desktopType == DesktopType.main || isAndroid || isIOS || isWeb) {
+    final persist =
+        desktopType == DesktopType.main || isAndroid || isIOS || isWeb;
+    if (persist) {
       await bind.mainSetLocalOption(
           key: kCommConfKeyTheme, value: normalized.toShortString());
+    }
+    Get.changeThemeMode(normalized);
+    if (persist) {
       if (!isWeb) await bind.mainChangeTheme(dark: normalized.toShortString());
       // Synchronize the window theme of the system.
       updateSystemWindowTheme();

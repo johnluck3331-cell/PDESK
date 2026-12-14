@@ -94,7 +94,9 @@ class StaffAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = PdTokens.accent(context);
-    final bytes = _decodeAvatarB64('$username|$updatedAt|${avatarB64.length}', avatarB64);
+    final bytes = _decodeAvatarB64(
+        '$username|$updatedAt|${avatarB64.length}|${avatarB64.hashCode}',
+        avatarB64);
     final circle = Container(
       width: size,
       height: size,

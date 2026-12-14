@@ -214,7 +214,7 @@ class _StaffLoginPageState extends State<StaffLoginPage> with WindowListener {
                       padding: EdgeInsets.symmetric(horizontal: 8),
                       child: PdThemeToggle(compact: true),
                     ),
-                    if (!isMacOS) ...[
+                    if (!isMacOS && !kUseCompatibleUiMode) ...[
                       _PreLoginCaptionButton(
                         tooltip: translate('Minimize'),
                         icon: Icons.remove_rounded,
