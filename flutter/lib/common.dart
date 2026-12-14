@@ -726,7 +726,7 @@ class MyTheme {
         iconTheme: IconThemeData(color: ink),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Colors.white,
+        backgroundColor: Color(0xFFFFFFFF),
         selectedItemColor: teal,
         unselectedItemColor: Color(0xFF5F7078),
         elevation: 0,
