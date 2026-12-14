@@ -888,21 +888,22 @@ class _HistoryFilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = PdTokens.accent(context);
+    final fill = PdTokens.accentFill(context);
     final radius = BorderRadius.circular(PdTokens.radiusPill);
     return Material(
-      color: Colors.transparent,
+      color: selected ? fill : PdTokens.surface(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: selected ? fill : PdTokens.border(context)),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+        hoverColor: selected
+            ? Colors.white.withOpacity(0.12)
+            : accent.withOpacity(0.08),
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-          decoration: BoxDecoration(
-            color: selected ? accent : PdTokens.surface(context),
-            borderRadius: radius,
-            border: Border.all(
-                color: selected ? accent : PdTokens.border(context)),
-          ),
           child: Text(
             label,
             style: TextStyle(

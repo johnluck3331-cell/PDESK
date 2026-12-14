@@ -1054,10 +1054,12 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                           const Icon(Icons.desktop_windows_outlined, size: 17),
                       label: Text(translate('Connect by code'))))
               : null;
+          final headerHover = Colors.white.withOpacity(0.16);
           final headerActions = <Widget>[
             if (!_showConnections)
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1072,6 +1074,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
               IconButton(
                   color: Colors.white,
                   disabledColor: Colors.white54,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1090,6 +1093,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                 !HelpApi.isGodAdmin)
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1104,6 +1108,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
             if (!_showConnections && HelpApi.isSuperAdmin) ...[
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1112,6 +1117,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                   icon: const Icon(Icons.monitor_heart_outlined, size: 20)),
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1126,6 +1132,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                   icon: const Icon(Icons.campaign_rounded, size: 20)),
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   constraints:
                       const BoxConstraints(minWidth: 36, minHeight: 36),
                   padding: const EdgeInsets.all(8),
@@ -1136,6 +1143,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
             if (!widget.dashboard)
               IconButton(
                   color: Colors.white,
+                  hoverColor: headerHover,
                   tooltip: translate('Logout'),
                   onPressed: _signOut,
                   icon: const Icon(Icons.logout_rounded, size: 20)),
@@ -1245,76 +1253,106 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: LayoutBuilder(builder: (context, constraints) {
+                    final dark = theme.brightness == Brightness.dark;
+                    final selectedFill = PdTokens.accentFill(context);
+                    final surfaceColor = PdTokens.surface(context);
                     final chips = [
                       for (final tab in tabs)
                         if (_sections.contains(tab.$1))
-                          ChoiceChip(
-                            showCheckmark: false,
-                            selected: _section == tab.$1,
-                            selectedColor: accent,
-                            backgroundColor: PdTokens.surface(context),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 7),
-                            labelPadding:
-                                const EdgeInsets.symmetric(horizontal: 4),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                    PdTokens.radiusControl),
-                                side: BorderSide(
-                                    color: _section == tab.$1
-                                        ? accent
-                                        : PdTokens.border(context))),
-                            labelStyle: TextStyle(
-                                fontFamily: MyTheme.appFontFamily,
-                                fontFamilyFallback: MyTheme.appFontFallback,
-                                fontSize: 13,
-                                height: 1.35,
-                                fontWeight: FontWeight.w600,
-                                color: _section == tab.$1
-                                    ? Colors.white
-                                    : theme.textTheme.bodyMedium?.color),
-                            avatar: Icon(tab.$3,
-                                size: 17,
-                                color:
-                                    _section == tab.$1 ? Colors.white : accent),
-                            label:
-                                Row(mainAxisSize: MainAxisSize.min, children: [
-                              Flexible(
-                                  child: Text(translate(tab.$2),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis)),
-                              if (tab.$1 == 0 && _items.isNotEmpty) ...[
-                                const SizedBox(width: 6),
-                                _CountBadge(_items.length),
-                              ],
-                            ]),
-                            onSelected: (_) {
-                              if (isMobile && tab.$1 == 1) {
-                                Navigator.of(context)
-                                    .push(MaterialPageRoute<void>(
-                                  builder: (_) => Scaffold(
-                                    appBar: AppBar(
-                                        title:
-                                            Text(translate('Support history'))),
-                                    body: Padding(
-                                      padding: const EdgeInsets.all(20),
-                                      child: HelpHistoryView(key: _historyKey),
-                                    ),
-                                  ),
-                                ));
-                              } else {
-                                setState(() => _section = tab.$1);
-                                if (tab.$1 == 0 &&
-                                    _items.isEmpty &&
-                                    _inProgress.isEmpty) {
-                                  _load();
-                                }
-                              }
-                            },
-                          ),
+                          Builder(builder: (context) {
+                            final isSelected = _section == tab.$1;
+                            return Theme(
+                              data: theme.copyWith(
+                                hoverColor: isSelected
+                                    ? Colors.white.withOpacity(0.10)
+                                    : accent.withOpacity(dark ? 0.14 : 0.08),
+                              ),
+                              child: ChoiceChip(
+                                showCheckmark: false,
+                                selected: isSelected,
+                                selectedColor: selectedFill,
+                                backgroundColor: surfaceColor,
+                                color: WidgetStateProperty.resolveWith((states) {
+                                  final hovered =
+                                      states.contains(WidgetState.hovered);
+                                  if (isSelected) {
+                                    return hovered
+                                        ? Color.lerp(selectedFill, Colors.black,
+                                            dark ? 0.14 : 0.10)
+                                        : selectedFill;
+                                  }
+                                  return hovered
+                                      ? Color.alphaBlend(
+                                          accent.withOpacity(
+                                              dark ? 0.14 : 0.08),
+                                          surfaceColor)
+                                      : surfaceColor;
+                                }),
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 7),
+                                labelPadding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                        PdTokens.radiusControl),
+                                    side: BorderSide(
+                                        color: isSelected
+                                            ? selectedFill
+                                            : PdTokens.border(context))),
+                                labelStyle: TextStyle(
+                                    fontFamily: MyTheme.appFontFamily,
+                                    fontFamilyFallback: MyTheme.appFontFallback,
+                                    fontSize: 13,
+                                    height: 1.35,
+                                    fontWeight: FontWeight.w600,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : theme.textTheme.bodyMedium?.color),
+                                avatar: Icon(tab.$3,
+                                    size: 17,
+                                    color: isSelected ? Colors.white : accent),
+                                label: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                          child: Text(translate(tab.$2),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis)),
+                                      if (tab.$1 == 0 && _items.isNotEmpty) ...[
+                                        const SizedBox(width: 6),
+                                        _CountBadge(_items.length),
+                                      ],
+                                    ]),
+                                onSelected: (_) {
+                                  if (isMobile && tab.$1 == 1) {
+                                    Navigator.of(context)
+                                        .push(MaterialPageRoute<void>(
+                                      builder: (_) => Scaffold(
+                                        appBar: AppBar(
+                                            title: Text(
+                                                translate('Support history'))),
+                                        body: Padding(
+                                          padding: const EdgeInsets.all(20),
+                                          child:
+                                              HelpHistoryView(key: _historyKey),
+                                        ),
+                                      ),
+                                    ));
+                                  } else {
+                                    setState(() => _section = tab.$1);
+                                    if (tab.$1 == 0 &&
+                                        _items.isEmpty &&
+                                        _inProgress.isEmpty) {
+                                      _load();
+                                    }
+                                  }
+                                },
+                              ),
+                            );
+                          }),
                     ];
                     if (constraints.maxWidth < 520) {
                       return Wrap(spacing: 8, runSpacing: 8, children: chips);

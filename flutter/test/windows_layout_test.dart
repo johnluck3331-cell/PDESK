@@ -9,6 +9,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/install_page.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/window_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,9 @@ class _Binding extends Fake implements RustdeskImpl {
   String savedFrame = '';
   final Map<String, String> translations;
   _Binding(this.translations);
+  @override
+  Future<void> mainLoadRecentPeers({dynamic hint}) async {}
+
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>
@@ -271,5 +275,34 @@ void main() {
             const Rect.fromLTWH(0, 0, 1920, 1080), [areas.first]),
         areas.first);
     expect(fitWindowBoundsToWorkAreas(Rect.zero, const []), isNull);
+  });
+
+  testWidgets(
+      'PeerTabPage switch bar renders Pardis desktop tabs without Obx error',
+      (tester) async {
+    Get.put(false.obs, tag: 'stop-service');
+    addTearDown(() => Get.delete<RxBool>(tag: 'stop-service'));
+    final prevPortrait = stateGlobal.isPortrait.value;
+    stateGlobal.isPortrait.value = false;
+    addTearDown(() => stateGlobal.isPortrait.value = prevPortrait);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: MyTheme.pardisTheme,
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: Scaffold(
+        body: ChangeNotifierProvider.value(
+          value: gFFI.peerTabModel,
+          child: const ConnectionPage(),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(ErrorWidget), findsNothing);
+    expect(find.byType(ReorderableDragStartListener), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
   });
 }

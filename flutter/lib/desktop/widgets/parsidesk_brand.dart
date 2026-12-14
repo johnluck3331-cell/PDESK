@@ -65,6 +65,9 @@ class PdTokens {
       : isPardis(c)
           ? const Color(0xFF12807A)
           : MyTheme.accent;
+  /// High-contrast solid teal fill for active pills/buttons carrying white text.
+  static Color accentFill(BuildContext c) =>
+      _dark(c) ? const Color(0xFF16958D) : accent(c);
   static Color success(BuildContext c) =>
       _dark(c) ? const Color(0xFF34D399) : const Color(0xFF12805C);
   static Color warning(BuildContext c) =>

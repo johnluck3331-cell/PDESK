@@ -1479,26 +1479,29 @@ class _StaffPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = PdTokens.accent(context);
+    final fill = PdTokens.accentFill(context);
     final radius = BorderRadius.circular(PdTokens.radiusPill);
     final bg = selected
-        ? (subtle ? accent.withOpacity(0.14) : accent)
+        ? (subtle ? accent.withOpacity(0.14) : fill)
         : PdTokens.surface(context);
     final fg = selected
         ? (subtle ? accent : Colors.white)
         : Theme.of(context).textTheme.bodyMedium?.color;
     return Material(
-      color: Colors.transparent,
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+            color: selected ? (subtle ? accent : fill) : PdTokens.border(context)),
+      ),
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
-        child: Container(
+        hoverColor: (selected && !subtle)
+            ? Colors.white.withOpacity(0.12)
+            : accent.withOpacity(0.08),
+        child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: radius,
-            border: Border.all(
-                color: selected ? accent : PdTokens.border(context)),
-          ),
           child: Text(
             label,
             style: TextStyle(

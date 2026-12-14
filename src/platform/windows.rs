@@ -2033,9 +2033,6 @@ fn is_same_windows_path(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// True only when the current process is actually executing from the installed
 /// executable path (not from a self-extracted Setup/portable binary in %TEMP%).
 pub fn is_running_from_installed_path() -> bool {
-    if std::env::var_os(PORTABLE_APPNAME_RUNTIME_ENV_KEY).is_some() {
-        return false;
-    }
     let (_, _, _, installed_exe) = get_install_info();
     match std::env::current_exe() {
         Ok(current) => is_same_windows_path(&current, std::path::Path::new(&installed_exe)),
@@ -3556,17 +3553,49 @@ pub fn is_uac_cancelled(err: &hbb_common::anyhow::Error) -> bool {
 /// and service startup when ParsiDesk is not yet installed.
 /// Returns `Ok(true)` if an existing installation was upgraded, `Ok(false)` on fresh install.
 pub fn auto_install_or_update() -> ResultType<bool> {
-    if is_installed() {
-        update_me_inner(false, true)?;
-        Ok(true)
-    } else {
-        install_me(get_silent_install_options(None), String::new(), false, false)?;
-        Ok(false)
+    let app_name = crate::get_app_name();
+    let already_installed = is_installed();
+    let had_stop_service = Config::get_option("stop-service") == "Y";
+    if had_stop_service {
+        Config::set_option("stop-service".into(), "".into());
     }
+    let needs_full_install = !is_running_from_installed_path()
+        && (!already_installed
+            || (!is_msi_installed().unwrap_or(false)
+                && (!is_service_installed(&app_name)
+                    || (!config::is_outgoing_only()
+                        && !tray_startup_shortcut_exists(&app_name)))));
+    let res = if needs_full_install {
+        install_me(get_silent_install_options(None), String::new(), false, false)
+            .map(|_| already_installed)
+    } else {
+        update_me_inner(false, true).map(|_| true)
+    };
+    if res.is_err() && had_stop_service {
+        Config::set_option("stop-service".into(), "Y".into());
+    }
+    res
 }
 
 pub fn update_me(debug: bool) -> ResultType<()> {
-    update_me_inner(debug, true)
+    let app_name = crate::get_app_name();
+    let had_stop_service = Config::get_option("stop-service") == "Y";
+    if had_stop_service {
+        Config::set_option("stop-service".into(), "".into());
+    }
+    let res = if !is_running_from_installed_path()
+        && !is_msi_installed().unwrap_or(false)
+        && (!is_service_installed(&app_name)
+            || (!config::is_outgoing_only() && !tray_startup_shortcut_exists(&app_name)))
+    {
+        install_me(get_silent_install_options(None), String::new(), false, debug)
+    } else {
+        update_me_inner(debug, true)
+    };
+    if res.is_err() && had_stop_service {
+        Config::set_option("stop-service".into(), "Y".into());
+    }
+    res
 }
 
 fn update_me_inner(debug: bool, always_launch_ui: bool) -> ResultType<()> {
@@ -3748,6 +3777,7 @@ taskkill /F /IM {app_name}.exe{filter}
     let _restore_session_guard = crate::common::SimpleCallOnReturn {
         b: true,
         f: Box::new(move || {
+            std::env::remove_var(PORTABLE_APPNAME_RUNTIME_ENV_KEY);
             let is_root = is_root();
             let succeeded = update_succeeded_guard.load(Ordering::Relaxed);
             if tray_sessions.is_empty() {
@@ -4207,11 +4237,15 @@ fn run_after_run_cmds(silent: bool) {
         log::debug!("Spawn new window");
         allow_err!(std::process::Command::new("cmd")
             .args(&["/c", "timeout", "/t", "2", "&", &format!("{exe}")])
+            .env_remove(PORTABLE_APPNAME_RUNTIME_ENV_KEY)
             .creation_flags(winapi::um::winbase::CREATE_NO_WINDOW)
             .spawn());
     }
     if Config::get_option("stop-service") != "Y" {
-        allow_err!(std::process::Command::new(&exe).arg("--tray").spawn());
+        allow_err!(std::process::Command::new(&exe)
+            .arg("--tray")
+            .env_remove(PORTABLE_APPNAME_RUNTIME_ENV_KEY)
+            .spawn());
     }
     std::thread::sleep(std::time::Duration::from_millis(300));
 }
@@ -4415,6 +4449,29 @@ pub fn is_service_running(service_name: &str) -> bool {
         let service_name = wide_string(service_name);
         is_service_running_w(service_name.as_ptr() as _)
     }
+}
+
+pub fn is_service_installed(service_name: &str) -> bool {
+    use windows_service::{
+        service::ServiceAccess,
+        service_manager::{ServiceManager, ServiceManagerAccess},
+    };
+    let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+    else {
+        return false;
+    };
+    manager
+        .open_service(service_name, ServiceAccess::QUERY_STATUS)
+        .is_ok()
+}
+
+fn tray_startup_shortcut_exists(app_name: &str) -> bool {
+    let program_data =
+        std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".to_owned());
+    Path::new(&program_data)
+        .join(r"Microsoft\Windows\Start Menu\Programs\Startup")
+        .join(format!("{app_name} Tray.lnk"))
+        .is_file()
 }
 
 pub fn is_x64() -> bool {
@@ -5116,5 +5173,13 @@ ProcessId=10136
 
         let other = hbb_common::anyhow::anyhow!("network timeout");
         assert!(!super::is_uac_cancelled(&other));
+    }
+
+    #[test]
+    fn test_is_service_installed_detects_known_and_missing() {
+        assert!(super::is_service_installed("EventLog"));
+        assert!(!super::is_service_installed(
+            "ParsiDeskNonExistentServiceTest_99999"
+        ));
     }
 }

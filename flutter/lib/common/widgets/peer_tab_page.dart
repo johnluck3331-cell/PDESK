@@ -114,7 +114,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         Obx(() => SizedBox(
               height: (PdTokens.isPardis(context) &&
                       stateGlobal.isPortrait.isFalse)
-                  ? 36
+                  ? 38
                   : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
@@ -168,83 +168,94 @@ class _PeerTabPageState extends State<PeerTabPage>
           return ReorderableDragStartListener(
               key: ValueKey(t),
               index: counter,
-              child: Obx(() => Tooltip(
-                    preferBelow: false,
-                    message: model.tabTooltip(t),
-                    onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
-                    child: InkWell(
-                      borderRadius: pardisDesktop
-                          ? BorderRadius.circular(PdTokens.radiusControl)
-                          : null,
-                      child: pardisDesktop
-                          ? Padding(
-                              padding:
-                                  const EdgeInsetsDirectional.only(end: 6),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
+              child: Obx(() {
+                final hovered = hover.value;
+                return Tooltip(
+                  preferBelow: false,
+                  message: model.tabTooltip(t),
+                  onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
+                  child: InkWell(
+                    hoverColor: pardisDesktop ? Colors.transparent : null,
+                    borderRadius: pardisDesktop
+                        ? BorderRadius.circular(PdTokens.radiusControl)
+                        : null,
+                    child: pardisDesktop
+                        ? Padding(
+                            padding:
+                                const EdgeInsetsDirectional.only(end: 6),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOutCubic,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? (hovered
+                                        ? Color.lerp(
+                                            PdTokens.accentFill(context),
+                                            Colors.black,
+                                            0.10)
+                                        : PdTokens.accentFill(context))
+                                    : hovered
+                                        ? accent.withOpacity(0.08)
+                                        : PdTokens.surface(context),
+                                borderRadius: BorderRadius.circular(
+                                    PdTokens.radiusControl),
+                                border: Border.all(
                                   color: selected
-                                      ? accent
-                                      : hover.value
-                                          ? accent.withOpacity(0.08)
-                                          : PdTokens.surface(context),
-                                  borderRadius: BorderRadius.circular(
-                                      PdTokens.radiusControl),
-                                  border: Border.all(
-                                    color: selected
-                                        ? accent
-                                        : hover.value
-                                            ? accent.withOpacity(0.4)
-                                            : PdTokens.border(context),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      model.tabIcon(t),
-                                      size: 16,
-                                      color:
-                                          selected ? Colors.white : accent,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      model.tabTooltip(t),
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: selected
-                                            ? Colors.white
-                                            : Theme.of(context)
-                                                .textTheme
-                                                .bodyMedium
-                                                ?.color,
-                                      ),
-                                    ),
-                                  ],
+                                      ? PdTokens.accentFill(context)
+                                      : hovered
+                                          ? accent.withOpacity(0.4)
+                                          : PdTokens.border(context),
                                 ),
                               ),
-                            )
-                          : Container(
-                              decoration: (hover.value
-                                  ? (selected ? decoBorder : deco)
-                                  : (selected ? decoBorder : null)),
-                              child: Icon(model.tabIcon(t), color: color)
-                                  .paddingSymmetric(horizontal: 4),
-                            ).paddingSymmetric(horizontal: 4),
-                      onTap: isOptionFixed(kOptionPeerTabIndex)
-                          ? null
-                          : () async {
-                              await handleTabSelection(t);
-                              await bind.setLocalFlutterOption(
-                                  k: kOptionPeerTabIndex, v: t.toString());
-                            },
-                      onHover: (value) => hover.value = value,
-                    ),
-                  )));
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    model.tabIcon(t),
+                                    size: 16,
+                                    color:
+                                        selected ? Colors.white : accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    model.tabTooltip(t),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w600,
+                                      color: selected
+                                          ? Colors.white
+                                          : Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.color,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : Container(
+                            decoration: (hovered
+                                ? (selected ? decoBorder : deco)
+                                : (selected ? decoBorder : null)),
+                            child: Icon(model.tabIcon(t), color: color)
+                                .paddingSymmetric(horizontal: 4),
+                          ).paddingSymmetric(horizontal: 4),
+                    onTap: isOptionFixed(kOptionPeerTabIndex)
+                        ? null
+                        : () async {
+                            await handleTabSelection(t);
+                            await bind.setLocalFlutterOption(
+                                k: kOptionPeerTabIndex, v: t.toString());
+                          },
+                    onHover: (value) => hover.value = value,
+                  ),
+                );
+              }));
         }).toList());
   }
 

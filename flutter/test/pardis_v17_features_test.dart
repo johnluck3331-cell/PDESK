@@ -510,6 +510,7 @@ void main() {
         expect(theme.chipTheme.labelStyle?.fontFamily, 'Vazirmatn');
         expect(theme.dialogTheme.titleTextStyle?.fontFamily, 'Vazirmatn');
         expect(theme.popupMenuTheme.textStyle?.fontFamily, 'Vazirmatn');
+        expect(theme.hoverColor.alpha, lessThan(100));
       }
     });
 

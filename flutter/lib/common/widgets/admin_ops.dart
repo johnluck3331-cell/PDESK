@@ -482,6 +482,23 @@ class _AnnouncementManagerDialogState
                           ('lab', translate('Labs only')),
                         ])
                           ChoiceChip(
+                            showCheckmark: false,
+                            selectedColor: PdTokens.accentFill(context),
+                            side: BorderSide(
+                              color: _audience == opt.$1
+                                  ? PdTokens.accentFill(context)
+                                  : PdTokens.border(context),
+                            ),
+                            labelStyle: TextStyle(
+                              fontFamily: MyTheme.appFontFamily,
+                              fontWeight: FontWeight.w600,
+                              color: _audience == opt.$1
+                                  ? Colors.white
+                                  : Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.color,
+                            ),
                             label: Text(opt.$2),
                             selected: _audience == opt.$1,
                             onSelected: (_) =>
@@ -494,17 +511,33 @@ class _AnnouncementManagerDialogState
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        ChoiceChip(
-                          label: Text(translate('Info')),
-                          selected: _level == 'info',
-                          onSelected: (_) => setState(() => _level = 'info'),
-                        ),
-                        ChoiceChip(
-                          label: Text(translate('Warning')),
-                          selected: _level == 'warning',
-                          onSelected: (_) =>
-                              setState(() => _level = 'warning'),
-                        ),
+                        for (final lvl in [
+                          ('info', translate('Info')),
+                          ('warning', translate('Warning')),
+                        ])
+                          ChoiceChip(
+                            showCheckmark: false,
+                            selectedColor: PdTokens.accentFill(context),
+                            side: BorderSide(
+                              color: _level == lvl.$1
+                                  ? PdTokens.accentFill(context)
+                                  : PdTokens.border(context),
+                            ),
+                            labelStyle: TextStyle(
+                              fontFamily: MyTheme.appFontFamily,
+                              fontWeight: FontWeight.w600,
+                              color: _level == lvl.$1
+                                  ? Colors.white
+                                  : Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.color,
+                            ),
+                            label: Text(lvl.$2),
+                            selected: _level == lvl.$1,
+                            onSelected: (_) =>
+                                setState(() => _level = lvl.$1),
+                          ),
                       ],
                     ),
                     if (_error != null) ...[
