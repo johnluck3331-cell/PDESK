@@ -910,13 +910,13 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
-      tabBarTheme: const TabBarTheme(
-        labelStyle: TextStyle(
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelStyle: const TextStyle(
           fontFamily: appFontFamily,
           fontFamilyFallback: appFontFallback,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelStyle: TextStyle(
+        unselectedLabelStyle: const TextStyle(
           fontFamily: appFontFamily,
           fontFamilyFallback: appFontFallback,
           fontWeight: FontWeight.w500,
@@ -1193,13 +1193,13 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
-      tabBarTheme: const TabBarTheme(
-        labelStyle: TextStyle(
+      tabBarTheme: base.tabBarTheme.copyWith(
+        labelStyle: const TextStyle(
           fontFamily: appFontFamily,
           fontFamilyFallback: appFontFallback,
           fontWeight: FontWeight.w600,
         ),
-        unselectedLabelStyle: TextStyle(
+        unselectedLabelStyle: const TextStyle(
           fontFamily: appFontFamily,
           fontFamilyFallback: appFontFallback,
           fontWeight: FontWeight.w500,
