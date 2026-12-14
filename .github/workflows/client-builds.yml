@@ -8,6 +8,10 @@ on:
         description: Build Windows only
         type: boolean
         default: false
+      win7-only:
+        description: Build Windows 7 legacy (x86+x64) only
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -22,3 +26,4 @@ jobs:
       upload-artifact: true
       upload-tag: "manual"
       windows-only: ${{ github.event.inputs.windows-only == 'true' }}
+      win7-only: ${{ github.event.inputs.win7-only == 'true' }}

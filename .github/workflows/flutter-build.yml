@@ -14,6 +14,9 @@ name: Build the flutter version of the RustDesk
       windows-only:
         type: boolean
         default: false
+      win7-only:
+        type: boolean
+        default: false
 env:
   SCITER_RUST_VERSION: '1.75'
   RUST_VERSION: '1.75'
@@ -67,10 +70,12 @@ jobs:
         RUSTDESK_UPDATE_ED25519_PUBLIC_KEY: ${{ vars.RUSTDESK_UPDATE_ED25519_PUBLIC_KEY }}
       run: python res/update/generate_update_metadata.py check-key
   generate-bridge:
+    if: ${{ !inputs.win7-only }}
     needs:
     - validate-update-metadata-keys
     uses: ./.github/workflows/bridge.yml
   build-RustDeskTempTopMostWindow:
+    if: ${{ !inputs.win7-only }}
     needs:
     - validate-update-metadata-keys
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
@@ -87,6 +92,7 @@ jobs:
       platform: ${{ matrix.job.platform }}
       target_version: Windows10
   build-for-windows-flutter:
+    if: ${{ !inputs.win7-only }}
     name: ${{ matrix.job.target }}
     needs:
     - build-RustDeskTempTopMostWindow
@@ -320,11 +326,8 @@ jobs:
       with:
         version: ${{ env.LLVM_VERSION }}
     - name: Install Rust toolchain
-      uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
-      with:
-        toolchain: nightly-2023-10-13-${{ matrix.job.target }}
-        targets: ${{ matrix.job.target }}
-        components: rustfmt
+      shell: bash
+      run: "rustup toolchain install nightly-2023-10-13-${{ matrix.job.target }} --force-non-host --profile minimal --no-self-update --component rustfmt\nrustup default nightly-2023-10-13-${{ matrix.job.target }}\necho \"CARGO_INCREMENTAL=0\" >> \"$GITHUB_ENV\"\necho \"CARGO_TERM_COLOR=always\" >> \"$GITHUB_ENV\"\necho \"CARGO_REGISTRIES_CRATES_IO_PROTOCOL=sparse\" >> \"$GITHUB_ENV\"\nrustc --version --verbose\n"
     - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32
       with:
         prefix-key: ${{ matrix.job.os }}-sciter
@@ -362,7 +365,7 @@ jobs:
         path: ./SignOutput/*.exe
         if-no-files-found: error
   build-rustdesk-android:
-    if: ${{ !inputs.windows-only }}
+    if: ${{ !inputs.windows-only && !inputs.win7-only }}
     needs:
     - generate-bridge
     name: build rustdesk android apk ${{ matrix.job.target }}
@@ -499,7 +502,7 @@ jobs:
     needs:
     - build-rustdesk-android
     name: build rustdesk android universal apk
-    if: ${{ inputs.upload-artifact && !inputs.windows-only }}
+    if: ${{ inputs.upload-artifact && !inputs.windows-only && !inputs.win7-only }}
     runs-on: ubuntu-24.04
     env:
       reltype: release
