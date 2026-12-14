@@ -1,3 +1,5 @@
+import 'package:flutter_hbb/common/service_status_helper.dart';
+import 'package:flutter_hbb/common/widgets/admin_ops.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
 import 'dart:async';
 
@@ -208,24 +210,113 @@ class _ServerPageState extends State<ServerPage> {
     return ChangeNotifierProvider.value(
         value: gFFI.serverModel,
         child: Consumer<ServerModel>(
-            builder: (context, serverModel, child) => SingleChildScrollView(
-                  controller: gFFI.serverModel.controller,
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
-                            ? ServerInfo()
-                            : ServiceNotRunningNotification(),
-                        const ConnectionManager(),
-                        const HelpRequestCard(),
-                        const PermissionChecker(),
-                        SizedBox.fromSize(size: const Size(0, 15.0)),
-                      ],
+            builder: (context, serverModel, child) {
+              final ready =
+                  serverModel.isStart && serverModel.connectStatus > 0;
+              if (ready) {
+                unawaited(ParsipolServerPing.measureOnceOnReady());
+              }
+              return SingleChildScrollView(
+                controller: gFFI.serverModel.controller,
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: [
+                      if (StaffAuth.isLab)
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+                          child: PdAnnouncementBanner(role: 'lab'),
+                        ),
+                      buildPresetPasswordWarningMobile(),
+                      gFFI.serverModel.isStart
+                          ? ServerInfo()
+                          : ServiceNotRunningNotification(),
+                      if (ready) _MobileParsipolStatusPill(),
+                      const ConnectionManager(),
+                      const HelpRequestCard(),
+                      const PermissionChecker(),
+                      SizedBox.fromSize(size: const Size(0, 15.0)),
+                    ],
+                  ),
+                ),
+              );
+            }));
+  }
+}
+
+class _MobileParsipolStatusPill extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final ms = ParsipolServerPing.latencyMs.value;
+      final Color pingColor = ms == null
+          ? PdTokens.muted(context)
+          : ms <= 80
+              ? PdTokens.success(context)
+              : ms <= 180
+                  ? PdTokens.warning(context)
+                  : PdTokens.danger(context);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: PdTokens.surface(context).withOpacity(0.94),
+            borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+            border: Border.all(color: PdTokens.border(context)),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.dns_outlined,
+                      size: 13.5, color: PdTokens.accent(context)),
+                  const SizedBox(width: 5),
+                  Text(
+                    translate('Powered by Parsipol dedicated server'),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: PdTokens.muted(context),
                     ),
                   ),
-                )));
+                ],
+              ),
+              if (ms != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: 6,
+                      width: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: pingColor,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$ms ms',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: pingColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 }
 

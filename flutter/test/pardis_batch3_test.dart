@@ -243,4 +243,70 @@ void main() {
     expect(find.text('123456789'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'HelpHistoryView omits empty IP dot, formats peer ID, and clears search',
+      (tester) async {
+    tester.view.physicalSize = const Size(760, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(
+        theme: MyTheme.pardisTheme,
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: HelpHistoryView()),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // Empty IP should not produce a leading middle dot; ID is formatted.
+      expect(find.text('479 300 597  ·  gh.habibzadeh'), findsOneWidget);
+      // Numeric KPI stays LTR; text duration KPI does not force LTR.
+      expect(tester.widget<Text>(find.text('225')).textDirection,
+          TextDirection.ltr);
+      expect(
+          tester.widget<Text>(find.text('Less than a minute')).textDirection,
+          isNull);
+
+      // Search clear button appears when typing and clears the field.
+      expect(find.byTooltip('Clear'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'paz1');
+      await tester.pump();
+      expect(find.byTooltip('Clear'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear'));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byTooltip('Clear'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+        () => MockClient((request) async {
+              if (request.url.path == '/help/api/history/list') {
+                return _json({
+                  'ok': true,
+                  'items': [
+                    {
+                      'hid': 10,
+                      'id': '479300597',
+                      'name': 'paz1',
+                      'ip': '',
+                      'accepted_by': 'gh.habibzadeh',
+                      'accepted_at': '2026-11-12T10:00:00Z',
+                      'duration_sec': 120,
+                      'open': false,
+                      'admin_note': '',
+                    },
+                  ],
+                  'more': false,
+                  'stats': {
+                    'today': 225,
+                    'month': 2704,
+                    'open': 1,
+                    'avg_wait_sec': 10,
+                  },
+                });
+              }
+              return _json({'ok': false}, 404);
+            }));
+  });
 }

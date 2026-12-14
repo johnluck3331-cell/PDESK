@@ -1,4 +1,6 @@
 import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
+import 'package:flutter_hbb/common/service_status_helper.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
 import 'dart:async';
@@ -581,7 +583,19 @@ class _GeneralState extends State<_General> {
         return const Offstage();
       }
 
+      final autoConnect = ServiceAutoConnectGuard.isEnabled();
       return _Card(title: 'Service', children: [
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          dense: true,
+          value: autoConnect,
+          title: Text(translate('Enforce automatic service connection')),
+          onChanged: (v) async {
+            await ServiceAutoConnectGuard.setEnabled(v ?? true);
+            if (mounted) setState(() {});
+          },
+        ),
         _Button(serviceStop.value ? 'Start' : 'Stop', () {
           () async {
             serviceBtnEnabled.value = false;
@@ -591,7 +605,7 @@ class _GeneralState extends State<_General> {
               serviceBtnEnabled.value = true;
             });
           }();
-        }, enabled: serviceBtnEnabled.value)
+        }, enabled: serviceBtnEnabled.value && (serviceStop.value || !autoConnect))
       ]);
     });
   }
@@ -2740,8 +2754,14 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
-      if (isWindows) {
-        return _winAbout(context, license, buildDate, fingerprint, myId, version);
+      if (!isWeb) {
+        return ParsiDeskAboutView(
+          license: license,
+          buildDate: buildDate,
+          fingerprint: fingerprint,
+          myId: myId,
+          version: version,
+        );
       }
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
       return SingleChildScrollView(
@@ -2811,181 +2831,378 @@ class _AboutState extends State<_About> {
   }
 }
 
-// Windows About page: brand, details, what's new, links and licence.
-Widget _winAbout(BuildContext context, String license, String buildDate,
-    String fingerprint, String myId, String version) {
-  final muted = PdTokens.muted(context);
-  final rtl = Directionality.of(context) == TextDirection.rtl;
-  Widget section(String title, Widget child) => Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-        decoration: BoxDecoration(
-          color: PdTokens.surface(context),
-          borderRadius: BorderRadius.circular(PdTokens.radius),
-          border: Border.all(color: PdTokens.border(context)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (title.isNotEmpty)
-              Text(translate(title),
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600)),
-            if (title.isNotEmpty) const SizedBox(height: 10),
-            child,
-          ],
-        ),
-      );
-  Widget info(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-              width: 110,
-              child: Text(translate(label),
-                  style: TextStyle(fontSize: 13, color: muted))),
-          Expanded(
-            child: SelectableText(value,
-                textDirection: TextDirection.ltr,
-                textAlign: rtl ? TextAlign.right : TextAlign.left,
-                style: const TextStyle(fontSize: 13.5)),
-          ),
-        ]),
-      );
-  Widget news(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(children: [
-          Icon(icon, size: 18, color: PdTokens.accent(context)),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Text(translate(text),
-                  style: const TextStyle(fontSize: 13.5))),
-        ]),
-      );
-  Widget link(IconData icon, String label, String url) => OutlinedButton.icon(
-        onPressed: () => launchUrlString(url),
-        icon: Icon(icon, size: 18),
-        label: Text(translate(label)),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          side: BorderSide(color: PdTokens.border(context)),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(PdTokens.radiusSmall)),
-        ),
-      );
+/// Modern Pardis About page for desktop: hero banner, account, v1.7 changelog,
+/// copyable system details, quick links, and licence.
+class ParsiDeskAboutView extends StatelessWidget {
+  final String license;
+  final String buildDate;
+  final String fingerprint;
+  final String myId;
+  final String version;
 
-  return SingleChildScrollView(
-    child: Align(
-      alignment: AlignmentDirectional.topStart,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+  const ParsiDeskAboutView({
+    super.key,
+    required this.license,
+    required this.buildDate,
+    required this.fingerprint,
+    required this.myId,
+    required this.version,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = PdTokens.accent(context);
+    final muted = PdTokens.muted(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final gold = dark ? const Color(0xFFD4AE74) : const Color(0xFFB8925A);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+
+    Widget section(String title, Widget child, {Widget? trailing}) => Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+          decoration: BoxDecoration(
+            color: PdTokens.surface(context),
+            borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
+            border: Border.all(color: PdTokens.border(context)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              section(
-                '',
-                Center(
-                  child: Column(children: [
-                    const ParsiDeskHeader(),
-                    InkWell(
-                      onTap: () => launchUrlString('https://parsipol.com'),
-                      borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius:
-                              BorderRadius.circular(PdTokens.radiusSmall),
-                          border: Border.all(color: PdTokens.border(context)),
-                        ),
-                        child: Image.asset('assets/parsipol-logo.png',
-                            height: 42, fit: BoxFit.contain),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: PdTokens.accent(context).withOpacity(0.10),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text('${translate('Version')} $version',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: PdTokens.accent(context))),
-                    ),
-                  ]),
-                ),
-              ),
-              if (StaffAuth.loggedIn.value)
-                section(
-                  'Staff account',
-                  Row(children: [
+              if (title.isNotEmpty) ...[
+                Row(
+                  children: [
                     Expanded(
-                        child: Text(
-                            StaffAuth.accountLabel,
-                            style: const TextStyle(fontSize: 13.5))),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        await HelpApi.logout();
-                        await StaffAuth.logout();
-                      },
-                      icon: const Icon(Icons.logout, size: 18),
-                      label: Text(translate('Logout')),
+                      child: Text(
+                        translate(title),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ]),
+                    if (trailing != null) trailing,
+                  ],
                 ),
-              section(
-                'Details',
-                Column(children: [
-                  info('Version', version),
-                  info('Build Date', buildDate),
-                  info('ID', myId),
-                  info('Fingerprint', fingerprint),
-                ]),
+                const SizedBox(height: 12),
+              ],
+              child,
+            ],
+          ),
+        );
+
+    Widget infoRow(String label, String value, {bool copyable = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 112,
+                child: Text(
+                  translate(label),
+                  style: TextStyle(fontSize: 13, color: muted),
+                ),
               ),
-              section(
-                "What's new in this version",
-                Column(children: [
-                  news(Icons.space_dashboard_rounded,
-                      'Support-first home page with a live support dashboard'),
-                  news(Icons.graphic_eq_rounded,
-                      'Reduce audio echo during calls'),
-                  news(Icons.history_rounded,
-                      'Support history with a note after each session'),
-                  news(Icons.verified_user_rounded,
-                      'Labs automatically accept signed-in staff'),
-                  news(Icons.admin_panel_settings_rounded,
-                      'Super admin controls support capabilities per admin'),
-                  news(Icons.system_update_alt_rounded,
-                      'Automatic update with verified install on Windows'),
-                ]),
+              Expanded(
+                child: SelectableText(
+                  value,
+                  textDirection: TextDirection.ltr,
+                  textAlign: rtl ? TextAlign.right : TextAlign.left,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                link(Icons.language_rounded, 'Website',
-                    'https://desk.parsipol.com'),
-                link(Icons.download_rounded, 'Downloads',
-                    'https://desk.parsipol.com/#download'),
-                link(Icons.business_rounded, 'Parsipol.com',
-                    'https://parsipol.com'),
-              ]),
-              const SizedBox(height: 14),
-              PdLicenseNotice(
-                message: 'license_notice',
-                licenseText: license,
+              if (copyable && value.trim().isNotEmpty)
+                IconButton(
+                  tooltip: translate('Copy'),
+                  constraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 30),
+                  padding: const EdgeInsets.all(4),
+                  splashRadius: 16,
+                  icon: Icon(Icons.copy_rounded, size: 15, color: muted),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: value));
+                    showToast(translate('Copied'));
+                  },
+                ),
+            ],
+          ),
+        );
+
+    Widget newsRow(IconData icon, String key) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(dark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 17, color: accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  translate(key),
+                  style: const TextStyle(fontSize: 13.5, height: 1.45),
+                ),
               ),
             ],
           ),
+        );
+
+    Widget linkBtn(IconData icon, String label, String url) =>
+        OutlinedButton.icon(
+          onPressed: () => launchUrlString(url),
+          icon: Icon(icon, size: 17),
+          label: Text(translate(label)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            side: BorderSide(color: PdTokens.border(context)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+            ),
+          ),
+        );
+
+    final formattedId = myId.trim().isEmpty ? myId : formatID(myId);
+
+    return SingleChildScrollView(
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Hero banner
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: dark
+                          ? const [Color(0xFF167B75), Color(0xFF0E3D3F)]
+                          : [
+                              accent,
+                              Color.lerp(accent, const Color(0xFF14232A), 0.45)!,
+                            ],
+                    ),
+                    borderRadius:
+                        BorderRadius.circular(PdTokens.cardRadius(context)),
+                    border: Border.all(color: Colors.white.withOpacity(0.14)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withOpacity(dark ? 0.18 : 0.16),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 16,
+                    runSpacing: 14,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.22)),
+                            ),
+                            child: const Icon(Icons.desktop_windows_rounded,
+                                color: Colors.white, size: 24),
+                          ),
+                          const SizedBox(width: 14),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'ParsiDesk',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.25,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'ساخته‌شده توسط پارسیپل',
+                                style: TextStyle(
+                                  fontFamily: 'Shabnam',
+                                  fontSize: 12.5,
+                                  color: Colors.white.withOpacity(0.86),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.16),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                      color: Colors.white.withOpacity(0.24)),
+                                ),
+                                child: Text(
+                                  '${translate('Version')} $version',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      InkWell(
+                        onTap: () => launchUrlString('https://parsipol.com'),
+                        borderRadius:
+                            BorderRadius.circular(PdTokens.radiusControl),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF6F4EE),
+                            borderRadius:
+                                BorderRadius.circular(PdTokens.radiusControl),
+                            border: Border.all(
+                                color: Colors.white.withOpacity(0.35)),
+                          ),
+                          child: Image.asset('assets/parsipol-logo.png',
+                              height: 36, fit: BoxFit.contain),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (StaffAuth.loggedIn.value)
+                  section(
+                    'Staff account',
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: accent.withOpacity(dark ? 0.16 : 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            StaffAuth.isLab
+                                ? Icons.science_rounded
+                                : Icons.support_agent_rounded,
+                            size: 19,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            StaffAuth.accountLabel,
+                            style: const TextStyle(
+                                fontSize: 13.5, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await HelpApi.logout();
+                            await StaffAuth.logout();
+                          },
+                          icon: const Icon(Icons.logout_rounded, size: 17),
+                          label: Text(translate('Logout')),
+                        ),
+                      ],
+                    ),
+                  ),
+                section(
+                  "What's new in this version",
+                  Column(
+                    children: [
+                      for (final item in kParsiDeskWhatsNew)
+                        newsRow(item.$1, item.$2),
+                    ],
+                  ),
+                  trailing: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: gold.withOpacity(dark ? 0.18 : 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: gold.withOpacity(0.35)),
+                    ),
+                    child: Text(
+                      'v1.7',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: gold,
+                      ),
+                    ),
+                  ),
+                ),
+                section(
+                  'Details',
+                  Column(
+                    children: [
+                      infoRow('Version', version),
+                      Divider(height: 1, color: PdTokens.border(context)),
+                      infoRow('Build Date', buildDate),
+                      Divider(height: 1, color: PdTokens.border(context)),
+                      infoRow('ID', formattedId, copyable: true),
+                      if (fingerprint.trim().isNotEmpty) ...[
+                        Divider(height: 1, color: PdTokens.border(context)),
+                        infoRow('Fingerprint', fingerprint, copyable: true),
+                      ],
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    linkBtn(Icons.language_rounded, 'Website',
+                        'https://desk.parsipol.com'),
+                    linkBtn(Icons.download_rounded, 'Downloads',
+                        'https://desk.parsipol.com/#download'),
+                    linkBtn(Icons.business_rounded, 'Parsipol.com',
+                        'https://parsipol.com'),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                PdLicenseNotice(
+                  message: 'license_notice',
+                  licenseText: license,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 //#endregion

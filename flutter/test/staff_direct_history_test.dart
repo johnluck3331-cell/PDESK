@@ -36,6 +36,7 @@ void main() {
     StaffAuth.mode = 'staff';
     StaffAuth.username = 'support';
     StaffAuth.helpToken = 'test-staff-token';
+    StaffAuth.isGodAdmin = false;
     HelpApi.token = null;
     StaffDirectHistory.init();
   });
@@ -44,6 +45,7 @@ void main() {
     StaffAuth.username = '';
     StaffAuth.helpToken = '';
     StaffAuth.mode = 'staff';
+    StaffAuth.isGodAdmin = false;
     HelpApi.token = null;
     HelpApi.adminName = null;
     HelpSessionTracker.onEnded = null;
@@ -155,6 +157,21 @@ void main() {
       StaffAuth.mode = 'staff';
       StaffAuth.loggedIn.value = false;
       await platformFFI.tryHandle(event('connected'));
+    },
+        () => MockClient((request) async {
+              requests.add(request);
+              return http.Response('{"ok":true}', 200);
+            }));
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('god admin connections do not create staff history',
+      (tester) async {
+    final requests = <http.Request>[];
+    await http.runWithClient(() async {
+      StaffAuth.isGodAdmin = true;
+      await platformFFI.tryHandle(event('connected'));
+      await platformFFI.tryHandle(event('disconnected'));
     },
         () => MockClient((request) async {
               requests.add(request);

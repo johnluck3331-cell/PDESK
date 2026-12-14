@@ -158,4 +158,27 @@ void main() {
           }
         }));
   });
+
+  testWidgets('menuPositionFromOffset anchors RTL popup menus at cursor',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(body: SizedBox.expand()),
+      ),
+    ));
+
+    final rect = menuPositionFromOffset(
+      tester.element(find.byType(Scaffold)),
+      const Offset(260, 320),
+    );
+    expect(rect.left, 260);
+    expect(rect.top, 320);
+    expect(rect.right, 740);
+    expect(rect.bottom, 380);
+  });
 }

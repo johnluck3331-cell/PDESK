@@ -1,12 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/jalali.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
+import 'package:flutter_hbb/common/widgets/admin_ops.dart';
 import 'package:flutter_hbb/common/widgets/help_history.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
 import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/state_model.dart';
+
+/// Formats a compact, ready-to-paste support block for lab staff.
+String formatLabSupportInfo({
+  required String labName,
+  required String labId,
+  required String peerId,
+  required String password,
+}) {
+  final lines = <String>[];
+  if (labName.trim().isNotEmpty) {
+    lines.add('${translate('Lab')}: ${labName.trim()}');
+  }
+  if (labId.trim().isNotEmpty) {
+    lines.add('${translate('Lab ID')}: ${labId.trim()}');
+  }
+  final cleanId = peerId.replaceAll(RegExp(r'\s+'), '');
+  if (cleanId.isNotEmpty) {
+    lines.add('${translate('ID')}: ${formatID(cleanId)}');
+  }
+  if (password.trim().isNotEmpty) {
+    lines.add('${translate('Password')}: ${password.trim()}');
+  }
+  return lines.join('\n');
+}
 
 // Home pane for lab devices: the lab name is the hero, set in Shabnam.
 // Lab devices only receive support connections, so there is no remote-ID box.
@@ -21,11 +52,50 @@ class _LabNamePaneState extends State<LabNamePane> {
   Map<String, dynamic>? _stats;
   bool _loading = false;
   String _loadedLabId = '';
+  Worker? _connWorker;
+  Timer? _refreshTimer;
+  int _prevConnCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _prevConnCount = stateGlobal.videoConnCount.value;
+    _connWorker = ever<int>(stateGlobal.videoConnCount, (count) {
+      if (_prevConnCount > 0 && count == 0) {
+        _refreshTimer?.cancel();
+        _refreshTimer = Timer(const Duration(milliseconds: 1500), () {
+          if (mounted) _loadStats();
+        });
+      }
+      _prevConnCount = count;
+    });
     _loadStats();
+  }
+
+  @override
+  void dispose() {
+    _connWorker?.dispose();
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copySupportInfo() async {
+    String peerId = gFFI.serverModel.serverId.text;
+    if (peerId.trim().isEmpty) {
+      try {
+        peerId = await bind.mainGetMyId();
+      } catch (_) {}
+    }
+    final pw = gFFI.serverModel.serverPasswd.text;
+    final text = formatLabSupportInfo(
+      labName: StaffAuth.labName,
+      labId: StaffAuth.labId,
+      peerId: peerId,
+      password: pw,
+    );
+    if (text.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showToast(translate('Support info copied'));
   }
 
   Future<void> _loadStats() async {
@@ -61,6 +131,7 @@ class _LabNamePaneState extends State<LabNamePane> {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const PdAnnouncementBanner(role: 'lab'),
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
@@ -134,27 +205,56 @@ class _LabNamePaneState extends State<LabNamePane> {
           ),
         ),
         const SizedBox(height: 18),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-          decoration: BoxDecoration(
-            color: accent.withOpacity(0.10),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: accent.withOpacity(0.25)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(translate('Lab ID'),
-                style: TextStyle(
-                    fontFamily: 'Shabnam', fontSize: 12.5, color: muted)),
-            const SizedBox(width: 8),
-            Text(StaffAuth.labId,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: accent)),
-          ]),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: accent.withOpacity(0.25)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(translate('Lab ID'),
+                    style: TextStyle(
+                        fontFamily: 'Shabnam', fontSize: 12.5, color: muted)),
+                const SizedBox(width: 8),
+                Text(StaffAuth.labId,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: accent)),
+              ]),
+            ),
+            OutlinedButton.icon(
+              onPressed: _copySupportInfo,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withOpacity(0.32)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              icon: const Icon(Icons.copy_all_rounded, size: 16),
+              label: Text(
+                translate('Copy support info'),
+                style: const TextStyle(
+                  fontFamily: 'Shabnam',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
         AnimatedSize(
           duration: const Duration(milliseconds: 220),

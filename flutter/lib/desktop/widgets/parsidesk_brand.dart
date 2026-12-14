@@ -502,3 +502,35 @@ class _PdThemeToggleState extends State<PdThemeToggle> {
     );
   }
 }
+
+/// Curated ParsiDesk v1.7 changelog highlights shared by Desktop and Mobile About pages.
+const List<(IconData, String)> kParsiDeskWhatsNew = [
+  (
+    Icons.dark_mode_rounded,
+    'Dedicated Pardis dark theme with one-click light/dark toggle',
+  ),
+  (
+    Icons.auto_awesome_rounded,
+    'Redesigned interface with seamless switching between support and code connection',
+  ),
+  (
+    Icons.badge_outlined,
+    'Staff directory with profiles, solved tickets, hours spent, and lab breakdown',
+  ),
+  (
+    Icons.science_outlined,
+    'Live support summary and one-click support info copy on the lab home screen',
+  ),
+  (
+    Icons.notifications_active_outlined,
+    'One-tap ticket category tags and sound alerts for new support requests',
+  ),
+  (
+    Icons.dns_outlined,
+    'Automatic Parsipol dedicated server connection with live latency indicator',
+  ),
+  (
+    Icons.campaign_rounded,
+    'Live staff and lab announcements plus real-time system health monitoring',
+  ),
+];

@@ -11,6 +11,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
+import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -111,7 +112,10 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
-              height: 32,
+              height: (PdTokens.isPardis(context) &&
+                      stateGlobal.isPortrait.isFalse)
+                  ? 36
+                  : 32,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
@@ -137,6 +141,9 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    final pardisDesktop =
+        PdTokens.isPardis(context) && stateGlobal.isPortrait.isFalse;
+    final accent = PdTokens.accent(context);
     var counter = -1;
     return ReorderableListView(
         buildDefaultDragHandles: false,
@@ -166,13 +173,68 @@ class _PeerTabPageState extends State<PeerTabPage>
                     message: model.tabTooltip(t),
                     onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
                     child: InkWell(
-                      child: Container(
-                        decoration: (hover.value
-                            ? (selected ? decoBorder : deco)
-                            : (selected ? decoBorder : null)),
-                        child: Icon(model.tabIcon(t), color: color)
-                            .paddingSymmetric(horizontal: 4),
-                      ).paddingSymmetric(horizontal: 4),
+                      borderRadius: pardisDesktop
+                          ? BorderRadius.circular(PdTokens.radiusControl)
+                          : null,
+                      child: pardisDesktop
+                          ? Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 6),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? accent
+                                      : hover.value
+                                          ? accent.withOpacity(0.08)
+                                          : PdTokens.surface(context),
+                                  borderRadius: BorderRadius.circular(
+                                      PdTokens.radiusControl),
+                                  border: Border.all(
+                                    color: selected
+                                        ? accent
+                                        : hover.value
+                                            ? accent.withOpacity(0.4)
+                                            : PdTokens.border(context),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      model.tabIcon(t),
+                                      size: 16,
+                                      color:
+                                          selected ? Colors.white : accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      model.tabTooltip(t),
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: selected
+                                            ? Colors.white
+                                            : Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.color,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : Container(
+                              decoration: (hover.value
+                                  ? (selected ? decoBorder : deco)
+                                  : (selected ? decoBorder : null)),
+                              child: Icon(model.tabIcon(t), color: color)
+                                  .paddingSymmetric(horizontal: 4),
+                            ).paddingSymmetric(horizontal: 4),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
                           ? null
                           : () async {
@@ -298,9 +360,8 @@ class _PeerTabPageState extends State<PeerTabPage>
     if (!(isDesktop || isWebDesktop)) {
       return GestureDetector(
         onLongPressDown: (e) {
-          final x = e.globalPosition.dx;
-          final y = e.globalPosition.dy;
-          mobileTabContextMenuPos = RelativeRect.fromLTRB(x, y, x, y);
+          mobileTabContextMenuPos =
+              menuPositionFromOffset(context, e.globalPosition);
         },
         onLongPressUp: () {
           mobileShowTabVisibilityMenu();
@@ -874,9 +935,7 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
           size: 18,
         ),
         onTapDown: (details) {
-          final x = details.globalPosition.dx;
-          final y = details.globalPosition.dy;
-          menuPos = RelativeRect.fromLTRB(x, y, x, y);
+          menuPos = menuPositionFromOffset(context, details.globalPosition);
         },
         onTap: () => showMenu(
               context: context,
@@ -950,9 +1009,7 @@ class _PeerSortDropdownState extends State<PeerSortDropdown> {
         size: 18,
       ),
       onTapDown: (details) {
-        final x = details.globalPosition.dx;
-        final y = details.globalPosition.dy;
-        menuPos = RelativeRect.fromLTRB(x, y, x, y);
+        menuPos = menuPositionFromOffset(context, details.globalPosition);
       },
       onTap: () => showMenu(
         context: context,

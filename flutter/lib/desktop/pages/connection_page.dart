@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/service_status_helper.dart';
 import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
@@ -38,6 +39,7 @@ class OnlineStatusWidget extends StatefulWidget {
 class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcStopped = Get.find<RxBool>(tag: 'stop-service');
   final _svcIsUsingPublicServer = true.obs;
+  final _autoConnect = ServiceAutoConnectGuard();
   Timer? _updateTimer;
 
   double get em => 14.0;
@@ -66,14 +68,132 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
     super.dispose();
   }
 
+  Widget _buildPardisReadyPill(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final ms = ParsipolServerPing.latencyMs.value;
+    final Color pingColor = ms == null
+        ? PdTokens.muted(context)
+        : ms <= 80
+            ? PdTokens.success(context)
+            : ms <= 180
+                ? kColorWarn
+                : PdTokens.danger(context);
+
+    Widget divider() => Container(
+          width: 1,
+          height: 13,
+          color: PdTokens.border(context),
+        );
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: PdTokens.surface(context).withOpacity(0.92),
+        borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+        border: Border.all(color: PdTokens.border(context)),
+        boxShadow: [
+          BoxShadow(
+            color: dark ? const Color(0x28050A0C) : const Color(0x0E14232A),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                height: 8,
+                width: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: PdTokens.success(context),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                translate('Ready'),
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          divider(),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.dns_rounded,
+                size: 13.5,
+                color: PdTokens.accent(context),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                translate('Powered by Parsipol dedicated server'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: PdTokens.muted(context),
+                ),
+              ),
+            ],
+          ),
+          if (ms != null) ...[
+            divider(),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  height: 6,
+                  width: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: pingColor,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '$ms ms',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: pingColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final pardis = PdTokens.isPardis(context);
     if (widget.showServiceActions) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 44),
         child: Obx(() {
           final stopped = _svcStopped.value;
           final status = stateGlobal.svcStatus.value;
+          if (pardis && !stopped && status == SvcStatus.ready) {
+            widget.onSvcStatusChanged?.call();
+            return Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _buildPardisReadyPill(context),
+            );
+          }
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,18 +305,40 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
         );
 
     return Container(
-      height: height,
-      child: Obx(() => isIncomingOnly
-          ? Column(
-              children: [
-                basicWidget(),
-                Align(
-                        child: startServiceWidget(),
-                        alignment: Alignment.centerLeft)
-                    .marginOnly(top: 2.0, left: 22.0),
-              ],
-            )
-          : basicWidget()),
+      constraints: BoxConstraints(minHeight: height ?? 0),
+      alignment: AlignmentDirectional.centerStart,
+      child: Obx(() {
+        final isReady =
+            !_svcStopped.value && stateGlobal.svcStatus.value == SvcStatus.ready;
+        if (isIncomingOnly) {
+          return Column(
+            children: [
+              basicWidget(),
+              Align(
+                      child: startServiceWidget(),
+                      alignment: Alignment.centerLeft)
+                  .marginOnly(top: 2.0, left: 22.0),
+            ],
+          );
+        }
+        if (pardis && isReady) {
+          widget.onSvcStatusChanged?.call();
+          return _buildPardisReadyPill(context);
+        }
+        if (pardis) {
+          return Container(
+            margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: PdTokens.surface(context).withOpacity(0.88),
+              borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+              border: Border.all(color: PdTokens.border(context)),
+            ),
+            child: basicWidget(),
+          );
+        }
+        return basicWidget();
+      }),
     ).paddingOnly(right: isIncomingOnly ? 8 : 0);
   }
 
@@ -228,6 +370,13 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
       stateGlobal.svcStatus.value = SvcStatus.notReady;
     }
     _svcIsUsingPublicServer.value = await bind.mainIsUsingPublicServer();
+    if (!_svcStopped.value && stateGlobal.svcStatus.value == SvcStatus.ready) {
+      unawaited(ParsipolServerPing.measureOnceOnReady());
+    }
+    if (_autoConnect.shouldRetry(
+        stopped: _svcStopped.value, status: stateGlobal.svcStatus.value)) {
+      unawaited(start_service(true));
+    }
     try {
       stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
     } catch (_) {}
@@ -236,7 +385,8 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key}) : super(key: key);
+  final bool embedded;
+  const ConnectionPage({Key? key, this.embedded = false}) : super(key: key);
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -351,26 +501,24 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final body = Column(
+      children: [
+        Row(
+          children: [
+            Flexible(child: _buildRemoteIDTextField(context)),
+          ],
+        ).marginOnly(top: widget.embedded ? 0 : (isWindows ? 6 : 22)),
+        SizedBox(height: isWindows ? 14 : 12),
+        if (!isWindows) Divider().paddingOnly(right: 12),
+        Expanded(child: PeerTabPage()),
+      ],
+    );
     return Column(
       children: [
         Expanded(
-            child: Column(
-          children: [
-            Row(
-              children: [
-                Flexible(child: _buildRemoteIDTextField(context)),
-              ],
-            ).marginOnly(top: isWindows ? 6 : 22),
-            SizedBox(height: isWindows ? 4 : 12),
-            isWindows
-                ? Divider(height: 1, color: PdTokens.border(context))
-                    .paddingOnly(right: 24)
-                : Divider().paddingOnly(right: 12),
-            Expanded(child: PeerTabPage()),
-          ],
-        ).paddingOnly(left: 12.0)),
-        if (!isOutgoingOnly) const Divider(height: 1),
-        if (!isOutgoingOnly) OnlineStatusWidget()
+            child: widget.embedded ? body : body.paddingOnly(left: 12.0)),
+        if (!widget.embedded && !isOutgoingOnly) const Divider(height: 1),
+        if (!widget.embedded && !isOutgoingOnly) OnlineStatusWidget()
       ],
     );
   }
@@ -539,26 +687,15 @@ class _ConnectionPageState extends State<ConnectionPage>
                 ),
               ),
             ]);
-    var w = Container(
-      width: isWindows ? null : 320 + 20 * 2,
-      padding: isWindows
-          ? const EdgeInsets.fromLTRB(12, 20, 24, 18)
-          : const EdgeInsets.fromLTRB(20, 24, 20, 22),
-      decoration: isWindows
-          ? null
-          : BoxDecoration(
-              borderRadius: const BorderRadius.all(Radius.circular(13)),
-              border:
-                  Border.all(color: Theme.of(context).colorScheme.background)),
-      child: Ink(
-        child: Column(
-          children: [
-            getConnectionPageTitle(context, false)
-                .marginOnly(bottom: isWindows ? 12 : 15),
-            Row(
-              children: [
-                Expanded(
-                    child: RawAutocomplete<Peer>(
+    final idCardInner = Ink(
+      child: Column(
+        children: [
+          getConnectionPageTitle(context, false)
+              .marginOnly(bottom: isWindows ? 14 : 15),
+          Row(
+            children: [
+              Expanded(
+                  child: RawAutocomplete<Peer>(
                   optionsBuilder: (TextEditingValue textEditingValue) {
                     if (textEditingValue.text == '') {
                       _autocompleteOpts = const Iterable<Peer>.empty();
@@ -731,8 +868,24 @@ class _ConnectionPageState extends State<ConnectionPage>
               ),
           ],
         ),
-      ),
     );
+    final Widget w = isWindows
+        ? PdCard(
+            margin: widget.embedded
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(0, 8, 12, 0),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+            child: idCardInner,
+          )
+        : Container(
+            width: 320 + 20 * 2,
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+            decoration: BoxDecoration(
+                borderRadius: const BorderRadius.all(Radius.circular(13)),
+                border: Border.all(
+                    color: Theme.of(context).colorScheme.background)),
+            child: idCardInner,
+          );
     return Container(
         constraints: BoxConstraints(maxWidth: isWindows ? 640 : 600), child: w);
   }

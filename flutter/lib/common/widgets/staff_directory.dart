@@ -73,6 +73,11 @@ String _initials(String fullName, String username) {
 
 // ------------------------------------------------------------------ avatar
 
+Color _staffBlue(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF60A5FA)
+        : const Color(0xFF2563EB);
+
 class StaffAvatar extends StatelessWidget {
   final String username;
   final String fullName;
@@ -138,7 +143,7 @@ class StaffAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: online!
-                    ? const Color(0xFF1F9D55)
+                    ? PdTokens.success(context)
                     : PdTokens.muted(context).withOpacity(0.55),
                 border: Border.all(color: PdTokens.surface(context), width: 2),
               ),
@@ -442,7 +447,7 @@ class _TeamKpiStrip extends StatelessWidget {
         translate('Online staff'),
         '$online / $totalStaff',
         Icons.people_alt_outlined,
-        const Color(0xFF1F9D55),
+        PdTokens.success(context),
       ),
       (
         translate('Solved tickets'),
@@ -454,13 +459,13 @@ class _TeamKpiStrip extends StatelessWidget {
         translate('Support hours'),
         formatHoursSummary(context, totalSec),
         Icons.schedule_rounded,
-        const Color(0xFF2563EB),
+        _staffBlue(context),
       ),
       (
         translate('Labs supported'),
         '$labs',
         Icons.science_outlined,
-        const Color(0xFFD97706),
+        PdTokens.warning(context),
       ),
     ];
 
@@ -663,18 +668,18 @@ class _StaffCardState extends State<_StaffCard> {
                     if (open > 0)
                       _MetricChip(
                         icon: Icons.circle,
-                        label: '$open ${translate('Open')}',
-                        color: const Color(0xFF1F9D55),
+                        label: '$open ${translate('Open status')}',
+                        color: PdTokens.success(context),
                       ),
                     _MetricChip(
                       icon: Icons.schedule_rounded,
                       label: formatHoursSummary(context, durSec),
-                      color: const Color(0xFF2563EB),
+                      color: _staffBlue(context),
                     ),
                     _MetricChip(
                       icon: Icons.science_outlined,
                       label: '$labs ${translate('Labs')}',
-                      color: const Color(0xFFD97706),
+                      color: PdTokens.warning(context),
                     ),
                   ],
                 ),
@@ -993,7 +998,7 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 7, vertical: 2),
                         decoration: BoxDecoration(
-                          color: (online ? const Color(0xFF1F9D55) : muted)
+                          color: (online ? PdTokens.success(context) : muted)
                               .withOpacity(0.12),
                           borderRadius: BorderRadius.circular(999),
                         ),
@@ -1002,7 +1007,7 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: online ? const Color(0xFF1F9D55) : muted,
+                            color: online ? PdTokens.success(context) : muted,
                           ),
                         ),
                       ),
@@ -1068,7 +1073,7 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
         translate('Open sessions'),
         '$open',
         open > 0 ? translate('Active now') : translate('None active'),
-        const Color(0xFF1F9D55),
+        PdTokens.success(context),
       ),
       (
         translate('Support hours'),
@@ -1076,13 +1081,13 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
         avgDur != null
             ? '${translate('Avg')}: ${formatDuration(context, avgDur)}'
             : '—',
-        const Color(0xFF2563EB),
+        _staffBlue(context),
       ),
       (
         translate('Labs supported'),
         '$labsCount',
         '$withNote ${translate('With note')}',
-        const Color(0xFFD97706),
+        PdTokens.warning(context),
       ),
     ];
 
@@ -1225,7 +1230,7 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
                 icon: Icons.schedule_rounded,
                 label: formatHoursSummary(
                     context, (lab['total_duration_sec'] as num?)?.toInt() ?? 0),
-                color: const Color(0xFF2563EB),
+                color: _staffBlue(context),
               ),
             ]),
           ),
@@ -1306,12 +1311,12 @@ class _StaffDetailViewState extends State<_StaffDetailView> {
                         ? Icons.circle
                         : Icons.schedule_rounded,
                     label: it['open'] == true
-                        ? translate('Open')
+                        ? translate('Open status')
                         : formatDuration(
                             context, (it['duration_sec'] as num?)?.toInt()),
                     color: it['open'] == true
-                        ? const Color(0xFF1F9D55)
-                        : const Color(0xFF2563EB),
+                        ? PdTokens.success(context)
+                        : _staffBlue(context),
                   ),
                 ]),
               ),

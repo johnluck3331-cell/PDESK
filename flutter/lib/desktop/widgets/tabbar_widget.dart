@@ -1366,9 +1366,7 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
         .toList();
     return ActionIcon(
       onTapDown: (details) {
-        final x = details.globalPosition.dx;
-        final y = details.globalPosition.dy;
-        position = RelativeRect.fromLTRB(x, y, x, y);
+        position = menuPositionFromOffset(context, details.globalPosition);
       },
       icon: Icons.arrow_drop_down,
       onTap: () {

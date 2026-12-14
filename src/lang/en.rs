@@ -334,5 +334,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Changes apply on the next refresh. Active sessions and security remain protected.", ""),
         ("Bypasses click-only approval for verified staff with a valid password.", ""),
         ("Hides browsing only; sessions are still recorded.", ""),
+        ("Open status", "Open"),
     ].iter().cloned().collect();
 }

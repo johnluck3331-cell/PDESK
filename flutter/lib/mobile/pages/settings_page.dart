@@ -1228,27 +1228,110 @@ void showThemeSettings(OverlayDialogManager dialogManager) async {
 void showAbout(OverlayDialogManager dialogManager) async {
   final version = await bind.mainGetVersion();
   dialogManager.show((setState, close, context) {
+    final accent = PdTokens.accent(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final gold = dark ? const Color(0xFFD4AE74) : const Color(0xFFB8925A);
     return CustomAlertDialog(
       title: Text(translate('About RustDesk')),
-      content: Wrap(direction: Axis.vertical, spacing: 12, children: [
-        const ParsiDeskHeader(),
-        Text('${translate('Version')}: $version'),
-        const Text('ParsiDesk ساخته‌شده توسط پارسیپل (Parsipol.com)'),
-        SizedBox(
-            width: 260, child: PdLicenseNotice(message: 'license_notice')),
-        InkWell(
-            onTap: () async {
-              const url = 'https://desk.parsipol.com';
-              await launchUrl(Uri.parse(url));
-            },
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('desk.parsipol.com',
-                  style: TextStyle(
-                    decoration: TextDecoration.underline,
-                  )),
-            )),
-      ]),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 420, maxWidth: 320),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: ParsiDeskHeader()),
+              const SizedBox(height: 6),
+              Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(dark ? 0.18 : 0.11),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${translate('Version')} $version',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      translate("What's new in this version"),
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: gold.withOpacity(dark ? 0.18 : 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'v1.7',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: gold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final item in kParsiDeskWhatsNew)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(item.$1, size: 16, color: accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          translate(item.$2),
+                          style: const TextStyle(fontSize: 12.5, height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () async {
+                  const url = 'https://desk.parsipol.com';
+                  await launchUrl(Uri.parse(url));
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    'desk.parsipol.com',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const PdLicenseNotice(message: 'license_notice'),
+            ],
+          ),
+        ),
+      ),
       actions: [],
     );
   }, clickMaskDismiss: true, backDismiss: true);

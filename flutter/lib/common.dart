@@ -827,6 +827,19 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      chipTheme: ChipThemeData(
+        backgroundColor: sunken,
+        selectedColor: teal.withOpacity(0.16),
+        secondarySelectedColor: teal.withOpacity(0.16),
+        checkmarkColor: teal,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        labelStyle: const TextStyle(
+            color: ink, fontSize: 12.5, fontWeight: FontWeight.w500),
+        secondaryLabelStyle: const TextStyle(
+            color: teal, fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
       extensions: <ThemeExtension<dynamic>>[
         ColorThemeExtension.pardis,
         TabbarTheme.pardis,
@@ -978,6 +991,19 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      chipTheme: ChipThemeData(
+        backgroundColor: sunken,
+        selectedColor: teal.withOpacity(0.22),
+        secondarySelectedColor: teal.withOpacity(0.22),
+        checkmarkColor: teal,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
+        labelStyle: const TextStyle(
+            color: ink, fontSize: 12.5, fontWeight: FontWeight.w500),
+        secondaryLabelStyle: const TextStyle(
+            color: teal, fontSize: 12.5, fontWeight: FontWeight.w600),
+      ),
       extensions: <ThemeExtension<dynamic>>[
         ColorThemeExtension.pardisDark,
         TabbarTheme.pardisDark,
@@ -1061,6 +1087,17 @@ String formatDurationToTime(Duration duration) {
   final mins = totalTime % 60;
   totalTime = (totalTime - mins) ~/ 60;
   return "${totalTime.toString().padLeft(2, "0")}:${mins.toString().padLeft(2, "0")}:${secs.toString().padLeft(2, "0")}";
+}
+
+RelativeRect menuPositionFromOffset(BuildContext context, Offset offset) {
+  final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
+  if (overlay is RenderBox) {
+    return RelativeRect.fromRect(
+      Rect.fromLTWH(offset.dx, offset.dy, 0, 0),
+      Offset.zero & overlay.size,
+    );
+  }
+  return RelativeRect.fromLTRB(offset.dx, offset.dy, offset.dx, offset.dy);
 }
 
 closeConnection({String? id}) {

@@ -101,7 +101,9 @@ pub fn translate_locale(name: String, locale: &str) -> String {
     let replace = |s: &&str| {
         let mut s = s.to_string();
         if let Some(value) = placeholder_value.as_ref() {
-            s = s.replace("{}", &value);
+            if !value.is_empty() {
+                s = s.replace("{}", &value);
+            }
         }
         if !crate::is_rustdesk() {
             if s.contains("RustDesk")
@@ -252,5 +254,17 @@ mod test {
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_translate_preserves_empty_placeholders() {
+        use super::translate_locale;
+
+        let duration = translate_locale("{} h {} min".to_string(), "fa");
+        assert_eq!(duration.matches("{}").count(), 2, "got: {duration:?}");
+
+        let sessions = translate_locale("{3} sessions".to_string(), "fa");
+        assert!(sessions.contains('3'), "got: {sessions:?}");
+        assert!(!sessions.contains("{}"), "got: {sessions:?}");
     }
 }

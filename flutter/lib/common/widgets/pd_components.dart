@@ -232,19 +232,25 @@ class PdLicenseNotice extends StatelessWidget {
 class PdEmptyState extends StatelessWidget {
   final IconData icon;
   final String message;
+  final String? subtitle;
   final String? actionLabel;
+  final IconData actionIcon;
   final VoidCallback? onAction;
 
   const PdEmptyState({
     super.key,
     required this.icon,
     required this.message,
+    this.subtitle,
     this.actionLabel,
+    this.actionIcon = Icons.add_rounded,
     this.onAction,
   });
 
   @override
   Widget build(BuildContext context) {
+    final pardis = PdTokens.isPardis(context);
+    final accent = PdTokens.accent(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(PdTokens.space24),
@@ -252,24 +258,48 @@ class PdEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: pardis ? 64 : 56,
+              height: pardis ? 64 : 56,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: PdTokens.subtle(context),
+                color: pardis
+                    ? accent.withOpacity(0.10)
+                    : PdTokens.subtle(context),
                 shape: BoxShape.circle,
+                border: pardis
+                    ? Border.all(color: accent.withOpacity(0.22))
+                    : null,
               ),
-              child: Icon(icon, size: 26, color: PdTokens.muted(context)),
+              child: Icon(
+                icon,
+                size: pardis ? 28 : 26,
+                color: pardis ? accent : PdTokens.muted(context),
+              ),
             ),
             const SizedBox(height: PdTokens.space12),
-            Text(translate(message),
-                textAlign: TextAlign.center,
-                style: PdTokens.bodyMuted(context)),
+            Text(
+              translate(message),
+              textAlign: TextAlign.center,
+              style: pardis
+                  ? PdTokens.sectionTitle(context)
+                  : PdTokens.bodyMuted(context),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: Text(
+                  translate(subtitle!),
+                  textAlign: TextAlign.center,
+                  style: PdTokens.caption(context),
+                ),
+              ),
+            ],
             if (actionLabel != null) ...[
               const SizedBox(height: PdTokens.space12),
               TextButton.icon(
                 onPressed: onAction,
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: Icon(actionIcon, size: 18),
                 label: Text(translate(actionLabel!)),
               ),
             ],

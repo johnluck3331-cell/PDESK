@@ -357,4 +357,62 @@ void main() {
               return responses[postedRoles.length - 1].future;
             }));
   });
+
+  testWidgets(
+      'connectionsBuilder toggles Connect by code in place and hides My profile for God Admin',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    StaffAuth.isGodAdmin = true;
+    HelpApi.isGodAdmin = true;
+    addTearDown(() {
+      StaffAuth.isGodAdmin = false;
+      HelpApi.isGodAdmin = false;
+    });
+    await http.runWithClient(() async {
+      try {
+        await tester.pumpWidget(_host(NetworkAdminPanel(
+          dashboard: true,
+          connectionsBuilder: (_) => const Center(child: Text('Embedded Connect')),
+        )));
+        await tester.pumpAndSettle();
+        expect(find.text('Parsipol support'), findsOneWidget);
+        expect(find.byTooltip('My profile'), findsNothing);
+        expect(find.text('No systems need help'), findsOneWidget);
+
+        await tester.tap(find.text('Connect by code'));
+        await tester.pumpAndSettle();
+        expect(find.text('Parsipol support'), findsOneWidget);
+        expect(find.text('Embedded Connect'), findsOneWidget);
+        expect(find.text('Back to support'), findsOneWidget);
+
+        await tester.tap(find.text('Back to support'));
+        await tester.pumpAndSettle();
+        expect(find.text('Embedded Connect'), findsNothing);
+        expect(find.text('No systems need help'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+        () => MockClient((request) async {
+              if (request.url.path == '/help/api/features') {
+                return _reply({
+                  'ok': true,
+                  'is_god_admin': true,
+                  'is_super_admin': true,
+                  'features': {
+                    'staff': {
+                      'support_queue': true,
+                      'history': true,
+                      'online': true,
+                      'staff_profiles': true,
+                    },
+                  },
+                });
+              }
+              return _reply({'ok': true, 'requests': [], 'in_progress': []});
+            }));
+  });
 }

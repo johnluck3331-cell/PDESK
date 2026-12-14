@@ -5,9 +5,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/common/jalali.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
+import 'package:flutter_hbb/common/widgets/admin_ops.dart';
 import 'package:flutter_hbb/common/widgets/help_history.dart';
 import 'package:flutter_hbb/common/widgets/pd_components.dart';
 import 'package:flutter_hbb/common/widgets/staff_directory.dart';
@@ -197,6 +199,45 @@ class HelpApi {
         'lab_id': labId,
         if (peerId != null && peerId.isNotEmpty) 'id': peerId,
       }).timeout(const Duration(seconds: 12),
+          onTimeout: () => HelpResult(false, 0, {}));
+
+  static Future<Map<String, dynamic>?> systemHealth() async {
+    final r = await _call('GET', '/system/health', auth: true).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => HelpResult(false, 0, {}));
+    return r.ok ? r.data : null;
+  }
+
+  static Future<Map<String, dynamic>?> getAnnouncement({String role = ''}) async {
+    final path = (role == 'staff' || role == 'lab')
+        ? '/announcement/$role'
+        : '/announcement';
+    final r = await _call('GET', path).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => HelpResult(false, 0, {}));
+    if (!r.ok) return null;
+    final ann = r.data['announcement'];
+    return ann is Map ? Map<String, dynamic>.from(ann) : null;
+  }
+
+  static Future<HelpResult> manageAnnouncement({
+    bool post = false,
+    String? message,
+    String? audience,
+    String? level,
+  }) =>
+      _call(
+        post ? 'POST' : 'GET',
+        '/announcement/manage',
+        body: post
+            ? {
+                'message': message ?? '',
+                'audience': audience ?? 'all',
+                'level': level ?? 'info',
+              }
+            : null,
+        auth: true,
+      ).timeout(const Duration(seconds: 15),
           onTimeout: () => HelpResult(false, 0, {}));
 }
 
@@ -562,8 +603,12 @@ class _HelpRequestCardState extends State<HelpRequestCard> {
 class NetworkAdminPanel extends StatefulWidget {
   final bool dashboard;
   final VoidCallback? onOpenConnections;
+  final WidgetBuilder? connectionsBuilder;
   const NetworkAdminPanel(
-      {super.key, this.dashboard = false, this.onOpenConnections});
+      {super.key,
+      this.dashboard = false,
+      this.onOpenConnections,
+      this.connectionsBuilder});
 
   @override
   State<NetworkAdminPanel> createState() => _NetworkAdminPanelState();
@@ -578,13 +623,18 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
   List<Map<String, dynamic>> _items = [];
   List<Map<String, dynamic>> _inProgress = [];
   int _section = 0;
+  bool _showConnections = false;
   Map<String, dynamic>? _features;
   bool _loading = false;
   bool _failed = false;
   DateTime? _featuresLoadedAt;
   String _lastQueueSig = '';
+  bool _alertSoundEnabled = true;
+  bool _queueInitialized = false;
+  final Set<String> _knownWaitingIds = {};
   final _historyKey = GlobalKey<HelpHistoryViewState>();
   final _staffKey = GlobalKey<StaffDirectoryViewState>();
+  final _announcementKey = GlobalKey<PdAnnouncementBannerState>();
   Timer? _timer;
 
   bool get _signedIn => HelpApi.token != null;
@@ -592,9 +642,22 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
   @override
   void initState() {
     super.initState();
+    try {
+      _alertSoundEnabled =
+          bind.mainGetLocalOption(key: 'support-alert-sound') != 'off';
+    } catch (_) {}
     HelpApi.adoptStaffToken();
     if (_signedIn) _startPolling();
     HelpSessionTracker.onEnded = _onSessionEnded;
+  }
+
+  void _toggleAlertSound() {
+    final next = !_alertSoundEnabled;
+    setState(() => _alertSoundEnabled = next);
+    try {
+      unawaited(bind.mainSetLocalOption(
+          key: 'support-alert-sound', value: next ? 'on' : 'off'));
+    } catch (_) {}
   }
 
   void _onSessionEnded(Map<String, dynamic> item) {
@@ -674,8 +737,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
         });
       }
     }
-    final shouldFetchQueue = _allows('support_queue') &&
-        (_section == 0 || forceFeatures || _lastQueueSig.isEmpty);
+    final shouldFetchQueue = _allows('support_queue');
     final r = shouldFetchQueue
         ? await HelpApi.list().timeout(const Duration(seconds: 15),
             onTimeout: () => HelpResult(false, 0, {}))
@@ -688,6 +750,27 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
     final changed =
         failed != _failed || (shouldFetchQueue && sig != _lastQueueSig);
     _loading = false;
+    if (shouldFetchQueue && !failed) {
+      final waitingIds = rawReqs
+          .whereType<Map>()
+          .where((e) => e['status'] == 'waiting')
+          .map((e) => e['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      if (_queueInitialized) {
+        final hasNew = waitingIds.any((id) => !_knownWaitingIds.contains(id));
+        if (hasNew) {
+          if (_alertSoundEnabled) {
+            unawaited(SystemSound.play(SystemSoundType.alert));
+          }
+          showToast(translate('New support request'));
+        }
+      }
+      _knownWaitingIds
+        ..clear()
+        ..addAll(waitingIds);
+      _queueInitialized = true;
+    }
     if (!changed && !forceFeatures) return;
     setState(() {
       _failed = failed;
@@ -927,22 +1010,136 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
       children: [
         LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 520;
-          final connectBtn = widget.dashboard &&
-                  widget.onOpenConnections != null
-              ? OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.white.withOpacity(0.10),
-                      side: BorderSide(color: Colors.white.withOpacity(0.38)),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(PdTokens.radiusControl))),
-                  onPressed: widget.onOpenConnections,
-                  icon: const Icon(Icons.desktop_windows_outlined, size: 17),
-                  label: Text(translate('Connect by code')))
+          final canConnect = widget.dashboard &&
+              (widget.connectionsBuilder != null ||
+                  widget.onOpenConnections != null);
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          final connectBtn = canConnect
+              ? (_showConnections
+                  ? ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                          foregroundColor:
+                              dark ? accent : const Color(0xFF0E6B66),
+                          backgroundColor:
+                              dark ? PdTokens.surface(context) : Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                  PdTokens.radiusControl))),
+                      onPressed: () =>
+                          setState(() => _showConnections = false),
+                      icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                      label: Text(translate('Back to support')))
+                  : OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          backgroundColor: Colors.white.withOpacity(0.10),
+                          side: BorderSide(
+                              color: Colors.white.withOpacity(0.38)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                  PdTokens.radiusControl))),
+                      onPressed: () {
+                        if (widget.connectionsBuilder != null) {
+                          setState(() => _showConnections = true);
+                        } else {
+                          widget.onOpenConnections?.call();
+                        }
+                      },
+                      icon:
+                          const Icon(Icons.desktop_windows_outlined, size: 17),
+                      label: Text(translate('Connect by code'))))
               : null;
+          final headerActions = <Widget>[
+            if (!_showConnections)
+              IconButton(
+                  color: Colors.white,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('Alert sound'),
+                  onPressed: _toggleAlertSound,
+                  icon: Icon(
+                      _alertSoundEnabled
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      size: 20)),
+            if (!_showConnections)
+              IconButton(
+                  color: Colors.white,
+                  disabledColor: Colors.white54,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('Refresh'),
+                  onPressed: _loading
+                      ? null
+                      : () {
+                          _load(forceFeatures: true);
+                          _historyKey.currentState?.reload();
+                          _staffKey.currentState?.reload();
+                          _announcementKey.currentState?.reload();
+                        },
+                  icon: const Icon(Icons.refresh_rounded, size: 20)),
+            if (!_showConnections &&
+                _allows('staff_profiles') &&
+                !HelpApi.isGodAdmin)
+              IconButton(
+                  color: Colors.white,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('My profile'),
+                  onPressed: () async {
+                    final saved = await showStaffProfileEditor(context);
+                    if (saved == true && mounted) {
+                      _staffKey.currentState?.reload();
+                    }
+                  },
+                  icon: const Icon(Icons.account_circle_outlined, size: 20)),
+            if (!_showConnections && HelpApi.isSuperAdmin) ...[
+              IconButton(
+                  color: Colors.white,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('System health'),
+                  onPressed: () => showSystemHealthDialog(context),
+                  icon: const Icon(Icons.monitor_heart_outlined, size: 20)),
+              IconButton(
+                  color: Colors.white,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('Announcement'),
+                  onPressed: () async {
+                    final changed =
+                        await showAnnouncementManagerDialog(context);
+                    if (changed == true && mounted) {
+                      _announcementKey.currentState?.reload();
+                    }
+                  },
+                  icon: const Icon(Icons.campaign_rounded, size: 20)),
+              IconButton(
+                  color: Colors.white,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  padding: const EdgeInsets.all(8),
+                  tooltip: translate('App features'),
+                  onPressed: () => showAppFeatures(context),
+                  icon: const Icon(Icons.tune_rounded, size: 20)),
+            ],
+            if (!widget.dashboard)
+              IconButton(
+                  color: Colors.white,
+                  tooltip: translate('Logout'),
+                  onPressed: _signOut,
+                  icon: const Icon(Icons.logout_rounded, size: 20)),
+          ];
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
             decoration: BoxDecoration(
@@ -995,14 +1192,17 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                                     height: 1.35)),
                             const SizedBox(height: 2),
                             Text(
-                                HelpApi.isGodAdmin
-                                    ? translate('God administrator')
-                                    : HelpApi.isSuperAdmin
-                                        ? translate('Super administrator')
-                                        : StaffAuth.fullName.isNotEmpty
-                                            ? StaffAuth.fullName
-                                            : HelpApi.adminName ?? '',
-                                textDirection: !HelpApi.isSuperAdmin &&
+                                _showConnections
+                                    ? translate('Connect by code')
+                                    : HelpApi.isGodAdmin
+                                        ? translate('God administrator')
+                                        : HelpApi.isSuperAdmin
+                                            ? translate('Super administrator')
+                                            : StaffAuth.fullName.isNotEmpty
+                                                ? StaffAuth.fullName
+                                                : HelpApi.adminName ?? '',
+                                textDirection: !_showConnections &&
+                                        !HelpApi.isSuperAdmin &&
                                         StaffAuth.fullName.isEmpty
                                     ? TextDirection.ltr
                                     : null,
@@ -1015,127 +1215,172 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                     ),
                     if (wide && connectBtn != null) ...[
                       connectBtn,
-                      const SizedBox(width: 6),
+                      if (!_showConnections) const SizedBox(width: 6),
                     ],
-                    IconButton(
-                        color: Colors.white,
-                        disabledColor: Colors.white54,
-                        constraints:
-                            const BoxConstraints(minWidth: 36, minHeight: 36),
-                        padding: const EdgeInsets.all(8),
-                        tooltip: translate('Refresh'),
-                        onPressed: _loading
-                            ? null
-                            : () {
-                                _load(forceFeatures: true);
-                                _historyKey.currentState?.reload();
-                                _staffKey.currentState?.reload();
-                              },
-                        icon: const Icon(Icons.refresh_rounded, size: 20)),
-                    if (_allows('staff_profiles'))
-                      IconButton(
-                          color: Colors.white,
-                          constraints:
-                              const BoxConstraints(minWidth: 36, minHeight: 36),
-                          padding: const EdgeInsets.all(8),
-                          tooltip: translate('My profile'),
-                          onPressed: () async {
-                            final saved = await showStaffProfileEditor(context);
-                            if (saved == true && mounted) {
-                              _staffKey.currentState?.reload();
-                            }
-                          },
-                          icon: const Icon(Icons.account_circle_outlined,
-                              size: 20)),
-                    if (HelpApi.isSuperAdmin)
-                      IconButton(
-                          color: Colors.white,
-                          constraints:
-                              const BoxConstraints(minWidth: 36, minHeight: 36),
-                          padding: const EdgeInsets.all(8),
-                          tooltip: translate('App features'),
-                          onPressed: () => showAppFeatures(context),
-                          icon: const Icon(Icons.tune_rounded, size: 20)),
-                    if (!widget.dashboard)
-                      IconButton(
-                          color: Colors.white,
-                          tooltip: translate('Logout'),
-                          onPressed: _signOut,
-                          icon: const Icon(Icons.logout_rounded, size: 20)),
+                    if (wide) ...headerActions,
                   ]),
-                  if (!wide && connectBtn != null) ...[
+                  if (!wide && (connectBtn != null || headerActions.isNotEmpty)) ...[
                     const SizedBox(height: 10),
-                    connectBtn,
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (connectBtn != null) connectBtn,
+                        ...headerActions,
+                      ],
+                    ),
                   ],
                 ]),
           );
         }),
         const SizedBox(height: 12),
-        if (_features != null)
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final tab in tabs)
-              if (_sections.contains(tab.$1))
-                ChoiceChip(
-                  showCheckmark: false,
-                  selected: _section == tab.$1,
-                  selectedColor: accent,
-                  backgroundColor: PdTokens.surface(context),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(PdTokens.radiusControl),
-                      side: BorderSide(color: _section == tab.$1
-                          ? accent : PdTokens.border(context))),
-                  labelStyle: TextStyle(fontWeight: FontWeight.w600,
-                      color: _section == tab.$1 ? Colors.white : theme.textTheme.bodyMedium?.color),
-                  avatar: Icon(tab.$3, size: 18,
-                      color: _section == tab.$1 ? Colors.white : accent),
-                  label: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Flexible(child: Text(translate(tab.$2), maxLines: 1,
-                        overflow: TextOverflow.ellipsis)),
-                    if (tab.$1 == 0 && _items.isNotEmpty) ...[
-                      const SizedBox(width: 6), _CountBadge(_items.length),
-                    ],
-                  ]),
-                  onSelected: (_) {
-                    if (isMobile && tab.$1 == 1) {
-                      Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => Scaffold(
-                          appBar: AppBar(title: Text(translate('Support history'))),
-                          body: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: HelpHistoryView(key: _historyKey),
+        if (!_showConnections)
+          PdAnnouncementBanner(key: _announcementKey, role: 'staff'),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: (_features != null && !_showConnections)
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final chips = [
+                      for (final tab in tabs)
+                        if (_sections.contains(tab.$1))
+                          ChoiceChip(
+                            showCheckmark: false,
+                            selected: _section == tab.$1,
+                            selectedColor: accent,
+                            backgroundColor: PdTokens.surface(context),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            labelPadding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                    PdTokens.radiusControl),
+                                side: BorderSide(
+                                    color: _section == tab.$1
+                                        ? accent
+                                        : PdTokens.border(context))),
+                            labelStyle: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: _section == tab.$1
+                                    ? Colors.white
+                                    : theme.textTheme.bodyMedium?.color),
+                            avatar: Icon(tab.$3,
+                                size: 17,
+                                color:
+                                    _section == tab.$1 ? Colors.white : accent),
+                            label:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              Flexible(
+                                  child: Text(translate(tab.$2),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis)),
+                              if (tab.$1 == 0 && _items.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                _CountBadge(_items.length),
+                              ],
+                            ]),
+                            onSelected: (_) {
+                              if (isMobile && tab.$1 == 1) {
+                                Navigator.of(context)
+                                    .push(MaterialPageRoute<void>(
+                                  builder: (_) => Scaffold(
+                                    appBar: AppBar(
+                                        title:
+                                            Text(translate('Support history'))),
+                                    body: Padding(
+                                      padding: const EdgeInsets.all(20),
+                                      child: HelpHistoryView(key: _historyKey),
+                                    ),
+                                  ),
+                                ));
+                              } else {
+                                setState(() => _section = tab.$1);
+                                if (tab.$1 == 0 &&
+                                    _items.isEmpty &&
+                                    _inProgress.isEmpty) {
+                                  _load();
+                                }
+                              }
+                            },
                           ),
-                        ),
-                      ));
-                    } else {
-                      setState(() => _section = tab.$1);
-                      if (tab.$1 == 0 && _items.isEmpty && _inProgress.isEmpty) {
-                        _load();
-                      }
+                    ];
+                    if (constraints.maxWidth < 520) {
+                      return Wrap(spacing: 8, runSpacing: 8, children: chips);
                     }
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final chip in chips)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: chip,
+                          ),
+                      ]),
+                    );
                   }),
-          ]),
-        const SizedBox(height: 12),
+                )
+              : const SizedBox.shrink(),
+        ),
         Expanded(
-          child: _features == null
-              ? Center(child: _loading
-                  ? const CircularProgressIndicator(strokeWidth: 2)
-                  : Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(translate('Cannot reach the server'),
-                          style: TextStyle(color: muted)),
-                      const SizedBox(height: 12),
-                      OutlinedButton(onPressed: _load, child: Text(translate('Retry'))),
-                    ]))
-              : _sections.isEmpty
-                  ? Center(child: Text(translate('Features disabled by administrator'),
-                      textAlign: TextAlign.center, style: theme.textTheme.bodyMedium))
-                  : switch (_section) {
-                      1 => HelpHistoryView(key: _historyKey),
-                      2 => const _PresenceView(),
-                      3 => StaffDirectoryView(key: _staffKey),
-                      _ => _tickets(context),
-                    },
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.02),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            ),
+            child: _showConnections && widget.connectionsBuilder != null
+                ? KeyedSubtree(
+                    key: const ValueKey('connections'),
+                    child: widget.connectionsBuilder!(context),
+                  )
+                : KeyedSubtree(
+                    key: ValueKey('section-$_section-${_features == null}'),
+                    child: _features == null
+                        ? Center(
+                            child: _loading
+                                ? const CircularProgressIndicator(
+                                    strokeWidth: 2)
+                                : Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(translate('Cannot reach the server'),
+                                          style: TextStyle(color: muted)),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton(
+                                          onPressed: _load,
+                                          child: Text(translate('Retry'))),
+                                    ]))
+                        : _sections.isEmpty
+                            ? Center(
+                                child: Text(
+                                    translate(
+                                        'Features disabled by administrator'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodyMedium))
+                            : switch (_section) {
+                                1 => HelpHistoryView(key: _historyKey),
+                                2 => const _PresenceView(),
+                                3 => StaffDirectoryView(key: _staffKey),
+                                _ => _tickets(context),
+                              },
+                  ),
+          ),
         ),
       ],
     );
@@ -1155,8 +1400,9 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
     }
     if (_items.isEmpty && _inProgress.isEmpty) {
       return const PdEmptyState(
-        icon: Icons.check_circle_outline_rounded,
+        icon: Icons.task_alt_rounded,
         message: 'No systems need help',
+        subtitle: 'New support requests from labs will appear here automatically.',
       );
     }
     return RefreshIndicator(
@@ -1431,7 +1677,9 @@ class _CountBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
         decoration: BoxDecoration(
-          color: const Color(0xFF14232A),
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF16958D)
+              : const Color(0xFF14232A),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text('$count', textDirection: TextDirection.ltr,
@@ -2012,9 +2260,9 @@ class _PresenceViewState extends State<_PresenceView> {
         ),
         Text('${f.number(online)} ${translate('Online')}',
             textDirection: TextDirection.ltr,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 12,
-                color: Colors.green,
+                color: PdTokens.success(context),
                 fontWeight: FontWeight.w600)),
       ]),
     );
@@ -2048,7 +2296,7 @@ class _PresenceViewState extends State<_PresenceView> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: muted, letterSpacing: 0.3)),
         trailing: Tooltip(message: translate('Online'),
-            child: const Icon(Icons.circle, size: 9, color: Color(0xFF23846C))),
+            child: Icon(Icons.circle, size: 9, color: PdTokens.success(context))),
       ),
     );
   }

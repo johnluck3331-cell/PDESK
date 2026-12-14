@@ -31,7 +31,7 @@ env:
   VCPKG_COMMIT_ID: 9e593bb18ea69cc5095e012465dcd675a822ed0d
   VCPKG_CMAKE_VERSION: 4.3.0
   ARMV7_VCPKG_COMMIT_ID: 6f29f12e82a8293156836ad81cc9bf5af41fe836
-  VERSION: 1.6.0
+  VERSION: 1.7.0
   NDK_VERSION: r28c
   ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
   MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
@@ -292,6 +292,74 @@ jobs:
       with:
         name: windows-flutter-${{ matrix.job.arch }}-exe
         path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+        if-no-files-found: error
+  build-for-windows-sciter:
+    name: windows-win7-x86-x64 (${{ matrix.job.target }})
+    needs:
+    - validate-update-metadata-keys
+    runs-on: ${{ matrix.job.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job:
+        - target: i686-pc-windows-msvc
+          os: windows-2022
+          arch: x86
+          vcpkg-triplet: x86-windows-static
+    steps:
+    - name: Export GitHub Actions cache environment variables
+      uses: actions/github-script@d7906e4ad0b1822421a7e6a35d5ca353c962f410
+      with:
+        script: "core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');\ncore.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');\n"
+    - name: Checkout source code
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      with:
+        submodules: recursive
+    - name: Install LLVM and Clang (32-bit)
+      uses: rustdesk-org/install-llvm-action-32bit@6aa7d9ad3df84dff01cd4596dd0fc880a7f47fce
+      with:
+        version: ${{ env.LLVM_VERSION }}
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9
+      with:
+        toolchain: nightly-2023-10-13-${{ matrix.job.target }}
+        targets: ${{ matrix.job.target }}
+        components: rustfmt
+    - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32
+      with:
+        prefix-key: ${{ matrix.job.os }}-sciter
+    - name: Setup vcpkg with Github Actions binary cache
+      uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2
+      with:
+        vcpkgDirectory: C:\vcpkg
+        vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+        doNotCache: false
+    - name: Install vcpkg dependencies
+      env:
+        VCPKG_DEFAULT_HOST_TRIPLET: ${{ matrix.job.vcpkg-triplet }}
+      shell: bash
+      run: "if ! $VCPKG_ROOT/vcpkg \\\n  install \\\n  --triplet ${{ matrix.job.vcpkg-triplet }} \\\n  --x-install-root=\"$VCPKG_ROOT/installed\"; then\n  find \"${VCPKG_ROOT}/\" -name \"*.log\" | while read -r _1; do\n    echo \"$_1:\"\n    echo \"======\"\n    cat \"$_1\"\n    echo \"======\"\n    echo \"\"\n  done\n  exit 1\nfi\nhead -n 100 \"${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log\" || true\n"
+    - name: Build rustdesk (Windows 7 x86+x64 legacy)
+      env:
+        PYTHONUTF8: '1'
+      shell: bash
+      run: "python3 res/inline-sciter.py\nsed -i 's/branch = \"dyn\"/branch = \"dyn_x86\"/g' ./Cargo.toml\ncargo update -p sciter-rs --precise 674e07d3066ca9a92ced3816203ab6b652629d1e\ncargo build --locked --features inline,vram,hwcodec --release --bins\nmkdir -p ./Release\nmv ./target/release/rustdesk.exe ./Release/ParsiDesk.exe\ncurl -fLJ -o ./Release/sciter.dll https://github.com/c-smile/sciter-sdk/raw/master/bin.win/x32/sciter.dll\ntest \"$(wc -c < ./Release/sciter.dll)\" -gt 1000000\ncurl -fLJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip\npython3 -m zipfile -e ./usbmmidd_v2.zip .\nrm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat\nmv ./usbmmidd_v2 ./Release || true\n"
+    - name: Upload unsigned portable (Windows 7 x86+x64)
+      if: env.UPLOAD_ARTIFACT == 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: parsidesk-windows-win7-portable-x86
+        path: Release
+    - name: Build self-extracted executable (Windows 7 x86+x64)
+      shell: bash
+      if: env.UPLOAD_ARTIFACT == 'true'
+      run: "sed -i '/dpiAware/d' res/manifest.xml\npushd ./libs/portable\npip3 install -r requirements.txt\npython3 ./generate.py -f ../../Release/ -o . -e ../../Release/ParsiDesk.exe\npopd\nmkdir -p ./SignOutput\nmv ./target/release/rustdesk-portable-packer.exe ./SignOutput/ParsiDesk-Setup-${{ env.VERSION }}-win7-x86-x64.exe\n"
+    - name: Upload unsigned installer (Windows 7 x86+x64)
+      if: env.UPLOAD_ARTIFACT == 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: parsidesk-windows-win7-installer-x86-x64
+        path: ./SignOutput/*.exe
         if-no-files-found: error
   build-rustdesk-android:
     if: ${{ !inputs.windows-only }}

@@ -305,9 +305,7 @@ class _AddressBookState extends State<AddressBook> {
         Text(translate('Tags')),
         Listener(
             onPointerDown: (e) {
-              final x = e.position.dx;
-              final y = e.position.dy;
-              menuPos = RelativeRect.fromLTRB(x, y, x, y);
+              menuPos = menuPositionFromOffset(context, e.position);
             },
             onPointerUp: (_) => _showMenu(menuPos),
             child: build_more(context, invert: true)),
@@ -770,9 +768,7 @@ class AddressBookTag extends StatelessWidget {
     var pos = RelativeRect.fill;
 
     void setPosition(TapDownDetails e) {
-      final x = e.globalPosition.dx;
-      final y = e.globalPosition.dy;
-      pos = RelativeRect.fromLTRB(x, y, x, y);
+      pos = menuPositionFromOffset(context, e.globalPosition);
     }
 
     const double radius = 8;

@@ -18,7 +18,7 @@ class StaffDirectHistory {
   }
 
   static Future<void> _connected(Map<String, dynamic> event) async {
-    if (!StaffAuth.isStaff || StaffAuth.helpToken.isEmpty) return;
+    if (!StaffAuth.isStaff || StaffAuth.isGodAdmin || StaffAuth.helpToken.isEmpty) return;
     final id = event['id'] as String;
     final key = '$id:${event['session_id']}';
     if (_sessions.containsKey(key) || HelpSessionTracker.isTrackingPeer(id)) {

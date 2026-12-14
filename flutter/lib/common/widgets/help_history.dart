@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/jalali.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
 import 'package:flutter_hbb/common/widgets/pd_components.dart';
@@ -132,8 +133,13 @@ String formatDuration(BuildContext context, int? sec) {
       .replaceFirst('{}', '${m % 60}'));
 }
 
-Color waitColor(int? sec) {
+Color waitColor(int? sec, [BuildContext? context]) {
   final m = (sec ?? 0) ~/ 60;
+  if (context != null) {
+    if (m >= 15) return PdTokens.danger(context);
+    if (m >= 5) return PdTokens.warning(context);
+    return PdTokens.accent(context);
+  }
   if (m >= 15) return const Color(0xFFC0392B);
   if (m >= 5) return const Color(0xFFB7791F);
   return const Color(0xFF12807A);
@@ -193,6 +199,7 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
   }
 
   void _onSearch(String _) {
+    setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), reload);
   }
@@ -224,22 +231,53 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
     }).toList();
 
     // Entries grouped under one heading per Tehran day.
-    final rows = <Widget>[];
-    JalaliDate? day;
+    final dayGroups = <(JalaliDate, DateTime, List<Map<String, dynamic>>)>[];
     for (final it in visible) {
       final at = parseServerTime(it['accepted_at']);
       if (at == null) continue;
       final d = f.jalaliDay(at);
-      if (d != day) {
-        day = d;
-        rows.add(Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-          child: Text(_latinNumbers(f.dayTitle(at)),
-              style: TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w700, color: muted)),
-        ));
+      if (dayGroups.isEmpty || dayGroups.last.$1 != d) {
+        dayGroups.add((d, at, [it]));
+      } else {
+        dayGroups.last.$3.add(it);
       }
-      rows.add(_HistoryTile(item: it, onTap: () => _open(it)));
+    }
+    final rows = <Widget>[];
+    for (final group in dayGroups) {
+      final at = group.$2;
+      final dayItems = group.$3;
+      rows.add(Padding(
+        padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+        child: Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: PdTokens.subtle(context),
+              borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+              border: Border.all(color: PdTokens.border(context)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(_latinNumbers(f.dayTitle(at)),
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w700, color: muted)),
+              const SizedBox(width: 6),
+              Text('(${dayItems.length})',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: PdTokens.accent(context),
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Divider(height: 1, color: PdTokens.border(context))),
+        ]),
+      ));
+      for (final it in dayItems) {
+        rows.add(_HistoryTile(item: it, onTap: () => _open(it)));
+      }
     }
 
     return Column(
@@ -253,6 +291,16 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
           decoration: InputDecoration(
             isDense: true,
             prefixIcon: const Icon(Icons.search, size: 20),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    tooltip: translate('Clear'),
+                    onPressed: () {
+                      _search.clear();
+                      _onSearch('');
+                    },
+                  ),
             hintText: translate('Search by name, ID, IP, admin or note'),
             border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(PdTokens.radiusControl)),
@@ -295,6 +343,7 @@ class HelpHistoryViewState extends State<HelpHistoryView> {
                   onRefresh: reload,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 14),
                     children: [
                       ...rows,
                       if (_more)
@@ -328,49 +377,57 @@ class _StatsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const f = TehranFormat(false);
+    final numericRe = RegExp(r'^[\d\s,.:+\-—]+$');
     Widget tile(IconData icon, String label, String value, Color color) =>
-          Container(
-            constraints: const BoxConstraints(minHeight: 88),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withOpacity(0.25)),
-            ),
-            child: Row(children: [
-              Icon(icon, color: color, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(value,
-                        textDirection: TextDirection.ltr,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()])),
-                    Text(translate(label),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 11,
-                            color: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.color
-                                ?.withOpacity(0.7))),
-                  ],
-                ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: PdTokens.surface(context),
+            borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+            border: Border.all(color: PdTokens.border(context)),
+          ),
+          child: Row(children: [
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.11),
+                shape: BoxShape.circle,
               ),
-            ]),
-          );
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(value,
+                      textDirection:
+                          numericRe.hasMatch(value) ? TextDirection.ltr : null,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()])),
+                  Text(translate(label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11, color: PdTokens.muted(context))),
+                ],
+              ),
+            ),
+          ]),
+        );
     final open = (stats['open'] as int?) ?? 0;
     final accent = PdTokens.accent(context);
     final success = PdTokens.success(context);
-    final gold = const Color(0xFFB8925A);
+    final gold = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFD4AE74)
+        : const Color(0xFFB8925A);
     final cards = [
       tile(Icons.today_rounded, 'Today', f.number(stats['today'] ?? 0), accent),
       tile(Icons.date_range_rounded, 'Last 30 days',
@@ -389,7 +446,7 @@ class _StatsRow extends StatelessWidget {
           open > 0 ? success : accent),
     ];
     return LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth < 600 ? 2 : 4;
+      final columns = constraints.maxWidth < 860 ? 2 : 4;
       final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
       return Wrap(spacing: 8, runSpacing: 8, children: [
         for (final card in cards) SizedBox(width: width, child: card),
@@ -413,6 +470,14 @@ class _HistoryTile extends StatelessWidget {
     final note = (item['admin_note'] ?? '') as String;
     final labName = (item['lab_name'] ?? '') as String;
     final labId = item['lab_id'] as int? ?? 0;
+    final ipStr = ((item['ip'] ?? '') as String).trim();
+    final idStr = ((item['id'] ?? '') as String).trim();
+    final byStr = ((item['accepted_by'] ?? '') as String).trim();
+    final meta = [
+      if (ipStr.isNotEmpty) ipStr,
+      if (idStr.isNotEmpty) formatID(idStr),
+      if (byStr.isNotEmpty) byStr,
+    ].join('  ·  ');
     final radius = BorderRadius.circular(PdTokens.radiusControl);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -455,17 +520,17 @@ class _HistoryTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
-                    Text(
-                        '${item['ip']}  ·  ${item['id']}  ·  ${item['accepted_by']}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: muted,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
+                    if (meta.isNotEmpty)
+                      Text(meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: muted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
                     if (labName.isNotEmpty || labId > 0)
                       Text(
                           '${translate('Lab')}: $labName'
@@ -492,10 +557,32 @@ class _HistoryTile extends StatelessWidget {
                     : PdTokens.accent(context),
                 icon: open ? Icons.circle : Icons.timer_outlined,
               ),
-              const SizedBox(width: 4),
-              Icon(note.isEmpty ? Icons.note_add_outlined : Icons.sticky_note_2,
-                  size: 18,
-                  color: note.isEmpty ? muted : PdTokens.accent(context)),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: translate(note.isEmpty ? 'Add note' : 'Note'),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: note.isEmpty
+                        ? PdTokens.subtle(context)
+                        : PdTokens.accent(context).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(PdTokens.radiusXs),
+                    border: Border.all(
+                      color: note.isEmpty
+                          ? PdTokens.border(context)
+                          : PdTokens.accent(context).withOpacity(0.30),
+                    ),
+                  ),
+                  child: Icon(
+                      note.isEmpty
+                          ? Icons.note_add_outlined
+                          : Icons.sticky_note_2_rounded,
+                      size: 16,
+                      color: note.isEmpty ? muted : PdTokens.accent(context)),
+                ),
+              ),
             ]),
           ),
         ),
@@ -528,6 +615,28 @@ class _Chip extends StatelessWidget {
 }
 
 // ---------------------------------------------------------- entry details
+
+/// Quick one-tap ticket category translation keys for session-end notes.
+const List<String> kTicketCategoryKeys = [
+  'Printer / Label',
+  'Network & Server',
+  'Install & Update',
+  'App Settings',
+  'Training',
+  'Other',
+];
+
+/// Toggles or replaces a `[Category]` prefix at the start of [current].
+String toggleTicketCategoryPrefix(String current, String label) {
+  final trimmed = current.trimLeft();
+  final tag = '[$label]';
+  if (trimmed.startsWith(tag)) {
+    return trimmed.substring(tag.length).trimLeft();
+  }
+  final existing = RegExp(r'^\[[^\]]+\]\s*').firstMatch(trimmed);
+  final body = existing != null ? trimmed.substring(existing.end) : trimmed;
+  return body.isEmpty ? '$tag ' : '$tag $body';
+}
 
 /// Shows one support session and lets the admin edit its note.
 /// Returns the saved note, or null when nothing was saved.
@@ -687,7 +796,44 @@ class _HistoryEntryDialogState extends State<_HistoryEntryDialog> {
                     ],
                   ),
                 )
-              else
+              else ...[
+                Text(
+                  translate('Quick category'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final key in kTicketCategoryKeys)
+                      Builder(builder: (context) {
+                        final label = translate(key);
+                        final selected =
+                            _note.text.trimLeft().startsWith('[$label]');
+                        return _HistoryFilterPill(
+                          label: label,
+                          selected: selected,
+                          onTap: () {
+                            final next =
+                                toggleTicketCategoryPrefix(_note.text, label);
+                            setState(() {
+                              _note.value = TextEditingValue(
+                                text: next,
+                                selection: TextSelection.collapsed(
+                                    offset: next.length),
+                              );
+                            });
+                          },
+                        );
+                      }),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _note,
                   autofocus: widget.justEnded,
@@ -702,6 +848,7 @@ class _HistoryEntryDialogState extends State<_HistoryEntryDialog> {
                     border: const OutlineInputBorder(),
                   ),
                 ),
+              ],
               if (noteBy.isNotEmpty)
                 Text(
                     '${translate('Last edited by')} $noteBy · ${when('note_at')}',

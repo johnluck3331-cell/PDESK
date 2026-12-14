@@ -325,10 +325,27 @@ class _PeerCardState extends State<_PeerCard>
                         height: 52,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: accent.withOpacity(0.10),
                           shape: BoxShape.circle,
+                          gradient: Theme.of(context).brightness ==
+                                  Brightness.dark
+                              ? null
+                              : const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFF159A93),
+                                    Color(0xFF0E6B66),
+                                  ],
+                                ),
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFF18363E)
+                              : null,
+                          border:
+                              Theme.of(context).brightness == Brightness.dark
+                                  ? Border.all(color: accent.withOpacity(0.35))
+                                  : null,
                         ),
-                        child: getPlatformImage(peer.platform, size: 32),
+                        child: getPlatformImage(peer.platform, size: 28),
                       ),
                       const SizedBox(height: 6),
                       Tooltip(
@@ -566,9 +583,7 @@ class _PeerCardState extends State<_PeerCard>
           child: const Padding(
               padding: EdgeInsets.all(12), child: Icon(Icons.more_vert)),
           onTapDown: (e) {
-            final x = e.globalPosition.dx;
-            final y = e.globalPosition.dy;
-            _menuPos = RelativeRect.fromLTRB(x, y, x, y);
+            _menuPos = menuPositionFromOffset(context, e.globalPosition);
           },
           onTap: () {
             _showPeerMenu(peer.id);
@@ -612,9 +627,7 @@ class _PeerCardState extends State<_PeerCard>
 
   Widget _actionMore(Peer peer) => Listener(
       onPointerDown: (e) {
-        final x = e.position.dx;
-        final y = e.position.dy;
-        _menuPos = RelativeRect.fromLTRB(x, y, x, y);
+        _menuPos = menuPositionFromOffset(context, e.position);
       },
       onPointerUp: (_) => _showPeerMenu(peer.id),
       child: build_more(context));
@@ -628,8 +641,7 @@ class _PeerCardState extends State<_PeerCard>
                 final box = context.findRenderObject() as RenderBox;
                 final position =
                     box.localToGlobal(box.size.center(Offset.zero));
-                _menuPos = RelativeRect.fromLTRB(
-                    position.dx, position.dy, position.dx, position.dy);
+                _menuPos = menuPositionFromOffset(context, position);
                 _showPeerMenu(peer.id);
               })));
 
@@ -793,7 +805,7 @@ abstract class BasePeerCard extends StatelessWidget {
               ),
               Expanded(
                   child: Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: Transform.scale(
                     scale: 0.8,
                     child: IconButton(
@@ -935,22 +947,28 @@ abstract class BasePeerCard extends StatelessWidget {
   @protected
   MenuEntryBase<String> _removeAction(String id) {
     return MenuEntryButton<String>(
-      childBuilder: (TextStyle? style) => Row(
-        children: [
-          Text(
-            translate('Delete'),
-            style: style?.copyWith(color: Colors.red),
-          ),
-          Expanded(
-              child: Align(
-            alignment: Alignment.centerRight,
-            child: Transform.scale(
-              scale: 0.8,
-              child: Icon(Icons.delete_forever, color: Colors.red),
+      childBuilder: (TextStyle? style) => Builder(builder: (context) {
+        final danger = PdTokens.danger(context);
+        return Row(
+          children: [
+            Text(
+              translate('Delete'),
+              style: style?.copyWith(color: danger),
             ),
-          ).marginOnly(right: 4)),
-        ],
-      ),
+            Expanded(
+                child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Transform.scale(
+                  scale: 0.8,
+                  child: Icon(Icons.delete_forever, color: danger),
+                ),
+              ),
+            )),
+          ],
+        );
+      }),
       proc: () {
         onSubmit() async {
           switch (tab) {
@@ -1022,13 +1040,16 @@ abstract class BasePeerCard extends StatelessWidget {
             style: style,
           ),
           Expanded(
-              child: Align(
-            alignment: Alignment.centerRight,
-            child: Transform.scale(
-              scale: 0.8,
-              child: Icon(Icons.star_outline),
+              child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Transform.scale(
+                scale: 0.8,
+                child: Icon(Icons.star_outline),
+              ),
             ),
-          ).marginOnly(right: 4)),
+          )),
         ],
       ),
       proc: () {
@@ -1057,13 +1078,16 @@ abstract class BasePeerCard extends StatelessWidget {
             style: style,
           ),
           Expanded(
-              child: Align(
-            alignment: Alignment.centerRight,
-            child: Transform.scale(
-              scale: 0.8,
-              child: Icon(Icons.star),
+              child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Transform.scale(
+                scale: 0.8,
+                child: Icon(Icons.star),
+              ),
             ),
-          ).marginOnly(right: 4)),
+          )),
         ],
       ),
       proc: () {
@@ -1622,7 +1646,7 @@ Widget getOnline(double rightPadding, bool online) {
       message: translate(online ? 'Online' : 'Offline'),
       waitDuration: const Duration(seconds: 1),
       child: Padding(
-          padding: EdgeInsets.fromLTRB(0, 4, rightPadding, 4),
+          padding: EdgeInsetsDirectional.fromSTEB(0, 4, rightPadding, 4),
           child: CircleAvatar(
               radius: 3, backgroundColor: online ? Colors.green : kColorWarn)));
 }

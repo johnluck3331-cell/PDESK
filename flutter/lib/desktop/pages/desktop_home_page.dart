@@ -24,6 +24,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/parsidesk_brand.dart';
+import 'package:flutter_hbb/common/service_status_helper.dart';
 import 'package:flutter_hbb/common/staff_auth.dart';
 import 'package:flutter_hbb/common/widgets/lab_pane.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
@@ -55,7 +56,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   bool isCardClosed = false;
   bool _installRevealed = false;
-  bool _showConnections = false;
 
   final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
@@ -284,44 +284,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (StaffAuth.isStaff) {
       return Container(
         color: surface,
-        child: _showConnections
-            ? Column(children: [
-                Container(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 10),
-                  decoration: BoxDecoration(
-                    color: PdTokens.surface(context),
-                    border: Border(
-                        bottom: BorderSide(color: PdTokens.border(context))),
-                  ),
-                  child: Row(children: [
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          setState(() => _showConnections = false),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                      label: Text(translate('Back to support')),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        translate('Connect by code'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: PdTokens.sectionTitle(context),
-                      ),
-                    ),
-                  ]),
-                ),
-                Expanded(child: ConnectionPage()),
-              ])
-            : Column(children: [
-                Expanded(child: NetworkAdminPanel(
-                  dashboard: true,
-                  onOpenConnections: bind.isIncomingOnly()
-                      ? null
-                      : () => setState(() => _showConnections = true),
-                )),
-                if (!bind.isIncomingOnly()) const OnlineStatusWidget(),
-              ]),
+        child: Column(children: [
+          Expanded(
+              child: NetworkAdminPanel(
+            dashboard: true,
+            connectionsBuilder: bind.isIncomingOnly()
+                ? null
+                : (_) => const ConnectionPage(embedded: true),
+          )),
+          if (!bind.isIncomingOnly()) const OnlineStatusWidget(),
+        ]),
       );
     }
     return Container(
@@ -658,7 +630,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             Text(
               translate("desk_tip"),
               overflow: TextOverflow.clip,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: isWindows
+                  ? Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(fontSize: 11.5, height: 1.45)
+                  : Theme.of(context).textTheme.bodySmall,
             ),
           if (isOutgoingOnly)
             Text(
@@ -932,6 +909,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    ServiceAutoConnectGuard.enforceOnStartup();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
