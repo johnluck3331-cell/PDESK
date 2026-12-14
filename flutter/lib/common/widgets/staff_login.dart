@@ -125,7 +125,7 @@ class _StaffLoginPageState extends State<StaffLoginPage> with WindowListener {
     // The app-wide hover colour is an opaque grey; keep it off this page.
     return Theme(
       data: theme.copyWith(
-        textTheme: theme.textTheme.apply(fontFamily: 'Shabnam'),
+        textTheme: theme.textTheme.apply(fontFamily: MyTheme.appFontFamily),
         hoverColor: tint,
         highlightColor: tint,
         splashColor: tint,
@@ -514,14 +514,14 @@ class _EntranceButtonState extends State<_EntranceButton> {
                   children: [
                     Text(widget.title,
                         style: TextStyle(
-                            fontFamily: 'Shabnam',
+                            fontFamily: MyTheme.appFontFamily,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: fg)),
                     const SizedBox(height: 3),
                     Text(widget.subtitle,
                         style: TextStyle(
-                            fontFamily: 'Shabnam', fontSize: 12.5, color: sub)),
+                            fontFamily: MyTheme.appFontFamily, fontSize: 12.5, color: sub)),
                   ],
                 ),
               ),
@@ -611,7 +611,7 @@ class _LabPinField extends StatelessWidget {
                               ? Text(
                                   text[i],
                                   style: TextStyle(
-                                    fontFamily: 'Shabnam',
+                                    fontFamily: MyTheme.appFontFamily,
                                     fontSize: 26,
                                     fontWeight: FontWeight.w700,
                                     color: accent,

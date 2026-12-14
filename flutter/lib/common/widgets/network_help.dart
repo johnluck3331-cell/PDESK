@@ -1257,7 +1257,7 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                             materialTapTargetSize:
                                 MaterialTapTargetSize.shrinkWrap,
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
+                                horizontal: 12, vertical: 7),
                             labelPadding:
                                 const EdgeInsets.symmetric(horizontal: 4),
                             shape: RoundedRectangleBorder(
@@ -1268,6 +1268,10 @@ class _NetworkAdminPanelState extends State<NetworkAdminPanel> {
                                         ? accent
                                         : PdTokens.border(context))),
                             labelStyle: TextStyle(
+                                fontFamily: MyTheme.appFontFamily,
+                                fontFamilyFallback: MyTheme.appFontFallback,
+                                fontSize: 13,
+                                height: 1.35,
                                 fontWeight: FontWeight.w600,
                                 color: _section == tab.$1
                                     ? Colors.white

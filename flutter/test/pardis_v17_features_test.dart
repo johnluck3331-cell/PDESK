@@ -7,6 +7,7 @@ import 'package:flutter_hbb/common/widgets/admin_ops.dart';
 import 'package:flutter_hbb/common/widgets/help_history.dart';
 import 'package:flutter_hbb/common/widgets/lab_pane.dart';
 import 'package:flutter_hbb/common/widgets/network_help.dart';
+import 'package:flutter_hbb/common/widgets/parsidesk_update.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/parsidesk_brand.dart';
 import 'package:flutter_hbb/generated_bridge.dart';
@@ -36,6 +37,13 @@ class _TestBinding extends Fake implements RustdeskImpl {
 
   @override
   Future<String> mainGetMyId({dynamic hint}) async => '77361522';
+
+  @override
+  String mainGetNewVersion({dynamic hint}) => '1.8.0';
+
+  @override
+  Future<void> mainSetCommon(
+      {required String key, required String value, dynamic hint}) async {}
 }
 
 void main() {
@@ -356,14 +364,14 @@ void main() {
                 buildDate: '2026-12-14',
                 fingerprint: 'abc123def456',
                 myId: '77361522',
-                version: '1.7.0',
+                version: '1.8.0',
               ),
             ),
           ),
         ));
         await tester.pumpAndSettle();
 
-        expect(find.text('v1.7'), findsOneWidget);
+        expect(find.text('v1.8'), findsOneWidget);
         expect(find.text('77 361 522'), findsOneWidget);
         for (final item in kParsiDeskWhatsNew) {
           expect(find.text(item.$2), findsOneWidget);
@@ -432,6 +440,133 @@ void main() {
                 jsonEncode({'ok': true, 'announcement': null}),
                 200,
               );
+            }
+            return http.Response('not found', 404);
+          }));
+    });
+  });
+
+  group('ParsiDesk Auto-Update UI (Light & Dark)', () {
+    testWidgets(
+        'ParsideskUpdateCard fits 250px narrow desktop RTL sidebar in Light & Dark themes',
+        (tester) async {
+      for (final theme in [MyTheme.pardisTheme, MyTheme.pardisDarkTheme]) {
+        await tester.pumpWidget(MaterialApp(
+          theme: theme,
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SizedBox(
+                width: 250,
+                child: Padding(
+                  padding: EdgeInsets.all(8),
+                  child: ParsideskUpdateCard(
+                    updateUrl: 'https://desk.parsipol.com/members/',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Update available'), findsOneWidget);
+        expect(find.text('1.8.0'), findsOneWidget);
+        expect(find.text('Update now'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('ParsideskUpdateProgress renders cleanly in Dark theme',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: MyTheme.pardisDarkTheme,
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: ParsideskUpdateProgress(
+                'https://desk.parsipol.com/members/files/1.8.0/ParsiDesk-Setup-1.8.0-x86_64.exe',
+                SimpleWrapper(''),
+                SimpleWrapper<VoidCallback>(() {}),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+
+      expect(find.text('0%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Vazirmatn typography standardization', () {
+    test('pardisTheme and pardisDarkTheme apply Vazirmatn across component themes',
+        () {
+      for (final theme in [MyTheme.pardisTheme, MyTheme.pardisDarkTheme]) {
+        expect(theme.textTheme.bodyMedium?.fontFamily, 'Vazirmatn');
+        expect(theme.chipTheme.labelStyle?.fontFamily, 'Vazirmatn');
+        expect(theme.dialogTheme.titleTextStyle?.fontFamily, 'Vazirmatn');
+        expect(theme.popupMenuTheme.textStyle?.fontFamily, 'Vazirmatn');
+      }
+    });
+
+    testWidgets(
+        'NetworkAdminPanel section ChoiceChip tabs use Vazirmatn SemiBold',
+        (tester) async {
+      tester.view.physicalSize = const Size(1100, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      HelpApi.token = 'tok-admin';
+      HelpApi.adminName = 'admin';
+      await http.runWithClient(() async {
+        await tester.pumpWidget(MaterialApp(
+          theme: MyTheme.pardisTheme,
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: NetworkAdminPanel(
+                dashboard: true,
+                onOpenConnections: () {},
+              ),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));
+        expect(chips.length, greaterThanOrEqualTo(3));
+        for (final chip in chips) {
+          expect(chip.labelStyle?.fontFamily, 'Vazirmatn');
+          expect(chip.labelStyle?.fontWeight, FontWeight.w600);
+        }
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((req) async {
+            if (req.url.path.endsWith('/features')) {
+              return http.Response(
+                jsonEncode({
+                  'ok': true,
+                  'is_god_admin': false,
+                  'features': {
+                    'support_queue': true,
+                    'history': true,
+                    'online': true,
+                    'staff_profiles': true,
+                  },
+                }),
+                200,
+              );
+            }
+            if (req.url.path.endsWith('/list')) {
+              return http.Response(
+                  jsonEncode({'ok': true, 'requests': []}), 200);
+            }
+            if (req.url.path.endsWith('/announcement/staff')) {
+              return http.Response(
+                  jsonEncode({'ok': true, 'announcement': null}), 200);
             }
             return http.Response('not found', 404);
           }));

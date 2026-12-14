@@ -248,6 +248,7 @@ class _MobileParsipolStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
+      final dark = Theme.of(context).brightness == Brightness.dark;
       final ms = ParsipolServerPing.latencyMs.value;
       final Color pingColor = ms == null
           ? PdTokens.muted(context)
@@ -256,44 +257,47 @@ class _MobileParsipolStatusPill extends StatelessWidget {
               : ms <= 180
                   ? PdTokens.warning(context)
                   : PdTokens.danger(context);
+      final serverTextColor =
+          dark ? const Color(0xFFC8DADF) : const Color(0xFF2F4850);
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: PdTokens.surface(context).withOpacity(0.94),
-            borderRadius: BorderRadius.circular(PdTokens.radiusPill),
-            border: Border.all(color: PdTokens.border(context)),
-          ),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.dns_outlined,
-                      size: 13.5, color: PdTokens.accent(context)),
-                  const SizedBox(width: 5),
-                  Text(
-                    translate('Powered by Parsipol dedicated server'),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: PdTokens.muted(context),
-                    ),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.dns_rounded,
+                    size: 13.5, color: PdTokens.accent(context)),
+                const SizedBox(width: 5),
+                Text(
+                  translate('Powered by Parsipol dedicated server'),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: serverTextColor,
                   ),
-                ],
-              ),
-              if (ms != null)
-                Row(
+                ),
+              ],
+            ),
+            if (ms != null)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: pingColor.withOpacity(dark ? 0.16 : 0.11),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+                  border: Border.all(color: pingColor.withOpacity(0.28)),
+                ),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      height: 6,
-                      width: 6,
+                      height: 5.5,
+                      width: 5.5,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: pingColor,
@@ -304,16 +308,16 @@ class _MobileParsipolStatusPill extends StatelessWidget {
                       '$ms ms',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
                         color: pingColor,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       );
     });

@@ -473,7 +473,24 @@ pub fn set_option(key: String, value: String) {
                 return;
             }
         }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(target_os = "windows")]
+        {
+            if crate::platform::is_installed()
+                && crate::platform::windows::is_running_from_installed_path()
+            {
+                if value == "Y" {
+                    if crate::platform::uninstall_service(true, false) {
+                        return;
+                    }
+                } else {
+                    if crate::platform::install_service() {
+                        return;
+                    }
+                }
+                return;
+            }
+        }
+        #[cfg(target_os = "linux")]
         {
             if crate::platform::is_installed() {
                 if value == "Y" {

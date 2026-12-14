@@ -240,7 +240,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         },
                         textDirection: TextDirection.ltr,
                         style: TextStyle(
-                          fontFamily: 'Shabnam',
+                          fontFamily: MyTheme.appFontFamily,
                           fontWeight: FontWeight.bold,
                           fontSize: 30,
                           color: PdTokens.accent(context),

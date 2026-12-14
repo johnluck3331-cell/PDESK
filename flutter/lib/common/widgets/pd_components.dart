@@ -195,8 +195,8 @@ class PdLicenseNotice extends StatelessWidget {
                     textDirection: dir,
                     textAlign: TextAlign.start,
                     style: TextStyle(
-                      fontFamily: 'Shabnam',
-                      fontFamilyFallback: const ['Vazirmatn'],
+                      fontFamily: 'Vazirmatn',
+                      fontFamilyFallback: const ['Shabnam'],
                       fontSize: 13,
                       height: 1.9,
                       fontWeight: FontWeight.w500,

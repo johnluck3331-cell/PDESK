@@ -71,38 +71,30 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   Widget _buildPardisReadyPill(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ms = ParsipolServerPing.latencyMs.value;
+    final success = PdTokens.success(context);
     final Color pingColor = ms == null
         ? PdTokens.muted(context)
         : ms <= 80
-            ? PdTokens.success(context)
+            ? success
             : ms <= 180
                 ? kColorWarn
                 : PdTokens.danger(context);
+    final serverTextColor =
+        dark ? const Color(0xFFC8DADF) : const Color(0xFF2F4850);
+    final hairlineColor =
+        (dark ? Colors.white : const Color(0xFF14232A)).withOpacity(0.18);
 
     Widget divider() => Container(
           width: 1,
-          height: 13,
-          color: PdTokens.border(context),
+          height: 12,
+          color: hairlineColor,
         );
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: PdTokens.surface(context).withOpacity(0.92),
-        borderRadius: BorderRadius.circular(PdTokens.radiusPill),
-        border: Border.all(color: PdTokens.border(context)),
-        boxShadow: [
-          BoxShadow(
-            color: dark ? const Color(0x28050A0C) : const Color(0x0E14232A),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
+        spacing: 9,
         runSpacing: 4,
         children: [
           Row(
@@ -113,7 +105,14 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                 width: 8,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: PdTokens.success(context),
+                  color: success,
+                  boxShadow: [
+                    BoxShadow(
+                      color: success.withOpacity(0.35),
+                      blurRadius: 6,
+                      spreadRadius: 1,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 6),
@@ -121,7 +120,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                 translate('Ready'),
                 style: const TextStyle(
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -132,7 +131,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
             children: [
               Icon(
                 Icons.dns_rounded,
-                size: 13.5,
+                size: 14,
                 color: PdTokens.accent(context),
               ),
               const SizedBox(width: 5),
@@ -140,37 +139,45 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                 translate('Powered by Parsipol dedicated server'),
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: PdTokens.muted(context),
+                  fontWeight: FontWeight.w600,
+                  color: serverTextColor,
                 ),
               ),
             ],
           ),
           if (ms != null) ...[
             divider(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  height: 6,
-                  width: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: pingColor,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: pingColor.withOpacity(dark ? 0.16 : 0.11),
+                borderRadius: BorderRadius.circular(PdTokens.radiusPill),
+                border: Border.all(color: pingColor.withOpacity(0.28)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    height: 5.5,
+                    width: 5.5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pingColor,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  '$ms ms',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: pingColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: 5),
+                  Text(
+                    '$ms ms',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: pingColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ],

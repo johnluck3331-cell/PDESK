@@ -416,9 +416,8 @@ class MyTheme {
     }),
   );
 
-  static const String appFontFamily = 'Shabnam';
-  static final List<String>? appFontFallback =
-      isWindows ? const ['Vazirmatn'] : null;
+  static const String appFontFamily = 'Vazirmatn';
+  static const List<String> appFontFallback = ['Shabnam'];
 
   static ThemeData lightTheme = ThemeData(
     // https://stackoverflow.com/questions/77537315/after-upgrading-to-flutter-3-16-the-app-bar-background-color-button-size-and
@@ -716,7 +715,16 @@ class MyTheme {
       primaryColor: teal,
       colorScheme: const ColorScheme.light(
           primary: teal, secondary: gold, background: sunken),
-      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+      textTheme: base.textTheme.apply(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          bodyColor: ink,
+          displayColor: ink),
+      primaryTextTheme: base.primaryTextTheme.apply(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          bodyColor: ink,
+          displayColor: ink),
       appBarTheme: const AppBarTheme(
         backgroundColor: canvas,
         foregroundColor: ink,
@@ -724,15 +732,54 @@ class MyTheme {
         scrolledUnderElevation: 0,
         shadowColor: Colors.transparent,
         iconTheme: IconThemeData(color: ink),
+        titleTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+        toolbarTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+        ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Color(0xFFFFFFFF),
         selectedItemColor: teal,
         unselectedItemColor: Color(0xFF5F7078),
         elevation: 0,
+        selectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       dialogTheme: base.dialogTheme.copyWith(
         elevation: 12,
+        titleTextStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+          height: 1.5,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MyTheme.radiusDialog),
           side: const BorderSide(color: line),
@@ -757,6 +804,16 @@ class MyTheme {
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        labelStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        hintStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        helperStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        errorStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        floatingLabelStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
         border: ob(line),
         enabledBorder: ob(line),
         focusedBorder: ob(teal, 1.6),
@@ -764,6 +821,11 @@ class MyTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: teal,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           splashFactory: (isDesktop || isWebDesktop)
               ? NoSplash.splashFactory
               : null,
@@ -776,6 +838,11 @@ class MyTheme {
         style: FilledButton.styleFrom(
           backgroundColor: teal,
           foregroundColor: Colors.white,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           elevation: 0,
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -788,6 +855,12 @@ class MyTheme {
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
+        textStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+        ),
         shape: RoundedRectangleBorder(
           side: const BorderSide(color: line),
           borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
@@ -797,6 +870,11 @@ class MyTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: teal,
           foregroundColor: Colors.white,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           elevation: 0,
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -811,6 +889,11 @@ class MyTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: sunken,
           foregroundColor: ink,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           side: const BorderSide(color: line),
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -827,6 +910,33 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      tabBarTheme: const TabBarTheme(
+        labelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      tooltipTheme: const TooltipThemeData(
+        textStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: Colors.white,
+          fontSize: 12,
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        contentTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 13,
+        ),
+      ),
       chipTheme: ChipThemeData(
         backgroundColor: sunken,
         selectedColor: teal.withOpacity(0.16),
@@ -836,9 +946,17 @@ class MyTheme {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
         labelStyle: const TextStyle(
-            color: ink, fontSize: 12.5, fontWeight: FontWeight.w500),
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            color: ink,
+            fontSize: 13,
+            fontWeight: FontWeight.w500),
         secondaryLabelStyle: const TextStyle(
-            color: teal, fontSize: 12.5, fontWeight: FontWeight.w600),
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            color: teal,
+            fontSize: 13,
+            fontWeight: FontWeight.w600),
       ),
       extensions: <ThemeExtension<dynamic>>[
         ColorThemeExtension.pardis,
@@ -879,7 +997,16 @@ class MyTheme {
         surface: surface,
         background: sunken,
       ),
-      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+      textTheme: base.textTheme.apply(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          bodyColor: ink,
+          displayColor: ink),
+      primaryTextTheme: base.primaryTextTheme.apply(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          bodyColor: ink,
+          displayColor: ink),
       appBarTheme: const AppBarTheme(
         backgroundColor: canvas,
         foregroundColor: ink,
@@ -887,16 +1014,55 @@ class MyTheme {
         scrolledUnderElevation: 0,
         shadowColor: Colors.transparent,
         iconTheme: IconThemeData(color: ink),
+        titleTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+        toolbarTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+        ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: surface,
         selectedItemColor: teal,
         unselectedItemColor: Color(0xFF8FA6AE),
         elevation: 0,
+        selectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       dialogTheme: base.dialogTheme.copyWith(
         backgroundColor: surface,
         elevation: 12,
+        titleTextStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+          height: 1.5,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MyTheme.radiusDialog),
           side: const BorderSide(color: line),
@@ -921,6 +1087,16 @@ class MyTheme {
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        labelStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        hintStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        helperStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        errorStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
+        floatingLabelStyle: const TextStyle(
+            fontFamily: appFontFamily, fontFamilyFallback: appFontFallback),
         border: ob(line),
         enabledBorder: ob(line),
         focusedBorder: ob(teal, 1.6),
@@ -928,6 +1104,11 @@ class MyTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: teal,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           splashFactory: (isDesktop || isWebDesktop)
               ? NoSplash.splashFactory
               : null,
@@ -940,6 +1121,11 @@ class MyTheme {
         style: FilledButton.styleFrom(
           backgroundColor: tealFill,
           foregroundColor: Colors.white,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           elevation: 0,
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -952,6 +1138,12 @@ class MyTheme {
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: surface,
+        textStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 13.5,
+        ),
         shape: RoundedRectangleBorder(
           side: const BorderSide(color: line),
           borderRadius: BorderRadius.all(Radius.circular(MyTheme.radiusSmall)),
@@ -961,6 +1153,11 @@ class MyTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: tealFill,
           foregroundColor: Colors.white,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           elevation: 0,
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -975,6 +1172,11 @@ class MyTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: sunken,
           foregroundColor: ink,
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            fontWeight: FontWeight.w600,
+          ),
           side: const BorderSide(color: line),
           minimumSize: (isDesktop || isWebDesktop)
               ? const Size(0, MyTheme.controlHeight)
@@ -991,6 +1193,33 @@ class MyTheme {
       ),
       checkboxTheme: CheckboxThemeData(fillColor: tealWhenOn()),
       radioTheme: RadioThemeData(fillColor: tealWhenOn()),
+      tabBarTheme: const TabBarTheme(
+        labelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      tooltipTheme: const TooltipThemeData(
+        textStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          color: ink,
+          fontSize: 12,
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        contentTextStyle: TextStyle(
+          fontFamily: appFontFamily,
+          fontFamilyFallback: appFontFallback,
+          fontSize: 13,
+        ),
+      ),
       chipTheme: ChipThemeData(
         backgroundColor: sunken,
         selectedColor: teal.withOpacity(0.22),
@@ -1000,9 +1229,17 @@ class MyTheme {
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(MyTheme.radiusControl)),
         labelStyle: const TextStyle(
-            color: ink, fontSize: 12.5, fontWeight: FontWeight.w500),
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            color: ink,
+            fontSize: 13,
+            fontWeight: FontWeight.w500),
         secondaryLabelStyle: const TextStyle(
-            color: teal, fontSize: 12.5, fontWeight: FontWeight.w600),
+            fontFamily: appFontFamily,
+            fontFamilyFallback: appFontFallback,
+            color: teal,
+            fontSize: 13,
+            fontWeight: FontWeight.w600),
       ),
       extensions: <ThemeExtension<dynamic>>[
         ColorThemeExtension.pardisDark,

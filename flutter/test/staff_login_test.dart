@@ -101,7 +101,7 @@ void main() {
 
     final heading = tester.widget<RichText>(find.descendant(
         of: find.text('Staff login'), matching: find.byType(RichText)));
-    expect(heading.text.style?.fontFamily, 'Shabnam');
+    expect(heading.text.style?.fontFamily, 'Vazirmatn');
     expect(find.text('Staff edition'), findsNothing);
     expect(tester.takeException(), isNull);
   });

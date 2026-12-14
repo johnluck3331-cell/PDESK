@@ -15,6 +15,16 @@ const _kCyan = Color(0xFF06B6D4);
 
 bool _notificationShown = false;
 
+Color _pardisGold(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFD4AE74)
+        : const Color(0xFFB8925A);
+
+Color _pardisButtonFill(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFF16958D)
+        : PdTokens.accent(context);
+
 /// One-shot startup prompt. The persistent card stays available afterwards.
 void triggerParsideskUpdateNotification(String updateUrl) {
   if (isWeb || updateUrl.isEmpty || _notificationShown) return;
@@ -25,8 +35,18 @@ void triggerParsideskUpdateNotification(String updateUrl) {
 Future<void> showParsideskUpdateDialog() async {
   final version = bind.mainGetNewVersion();
   var current = '';
+  var notes = '';
   try {
     current = await bind.mainGetVersion();
+  } catch (_) {}
+  try {
+    final raw = await bind.mainGetCommon(key: 'parsidesk-update-info');
+    if (raw.isNotEmpty && !raw.startsWith('error:')) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['notes'] != null) {
+        notes = decoded['notes'].toString().trim();
+      }
+    }
   } catch (_) {}
   final badgeText = current.isNotEmpty && version.isNotEmpty && current != version
       ? '$current → $version'
@@ -34,38 +54,119 @@ Future<void> showParsideskUpdateDialog() async {
   gFFI.dialogManager.dismissAll();
   await gFFI.dialogManager.show((setState, close, context) {
     final accent = PdTokens.accent(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return CustomAlertDialog(
-      title: Row(children: [
-        Icon(Icons.system_update_alt, color: accent),
-        const SizedBox(width: 10),
-        Expanded(child: Text(translate('Update available'))),
-      ]),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(translate('A new version is ready to download and install.')),
-          if (badgeText.isNotEmpty) ...[
-            const SizedBox(height: 14),
+      title: null,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               decoration: BoxDecoration(
-                color: accent.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                badgeText,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(
-                  color: accent,
-                  fontWeight: FontWeight.bold,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                gradient: LinearGradient(
+                  begin: AlignmentDirectional.topStart,
+                  end: AlignmentDirectional.bottomEnd,
+                  colors: dark
+                      ? const [Color(0xFF167B75), Color(0xFF0E3D3F)]
+                      : [
+                          accent,
+                          Color.lerp(accent, const Color(0xFF14232A), 0.45)!,
+                        ],
                 ),
+                borderRadius:
+                    BorderRadius.circular(PdTokens.radiusControl + 2),
+                border: Border.all(color: Colors.white.withOpacity(0.14)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.16),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withOpacity(0.22)),
+                    ),
+                    child: const Icon(Icons.system_update_alt_rounded,
+                        color: Colors.white, size: 21),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          translate('Update available'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (badgeText.isNotEmpty) ...[
+                          const SizedBox(height: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.24)),
+                            ),
+                            child: Text(
+                              badgeText,
+                              textDirection: TextDirection.ltr,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(height: 14),
+            Text(
+              translate('A new version is ready to download and install.'),
+              style: const TextStyle(fontSize: 13.5, height: 1.5),
+            ),
+            if (notes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: PdTokens.subtle(context),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusControl),
+                  border: Border.all(color: PdTokens.border(context)),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 140),
+                  child: SingleChildScrollView(
+                    child: Text(
+                      notes,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: PdTokens.body(context).color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         dialogButton('Later', onPressed: close, isOutline: true),
@@ -79,60 +180,139 @@ Future<void> showParsideskUpdateDialog() async {
   });
 }
 
-/// Begins the update. On Windows this downloads and installs in-app; on other
-/// platforms it opens the download page (seamless install is Windows-only).
+/// Begins the update. On Windows this downloads and installs in-app in one
+/// seamless modal; on other platforms it opens the download page.
 Future<void> startParsideskUpdate() async {
   if (!isWindows) {
     await launchUrl(Uri.parse(_kMembersUrl));
     return;
   }
-  final String url;
-  try {
-    url = await bind.mainGetCommon(key: 'parsidesk-verified-download-url');
-  } catch (e) {
-    _showParsideskUpdateError(e.toString());
-    return;
-  }
-  if (url.isEmpty || url.startsWith('error:')) {
-    _showParsideskUpdateError(url.replaceFirst('error:', ''));
-    return;
-  }
 
   final downloadId = SimpleWrapper('');
   final onCanceled = SimpleWrapper<VoidCallback>(() {});
+  final stage = ValueNotifier<String>('preparing');
+  var userClosed = false;
+
   Future<void> cancel() async {
+    userClosed = true;
     onCanceled.value();
-    await bind.mainSetCommon(
-        key: 'cancel-downloader', value: downloadId.value);
-    for (int i = 0; i < 10; i++) {
-      await Future.delayed(const Duration(milliseconds: 300));
-      if ('error:Downloader not found' ==
-          await bind.mainGetCommon(
-              key: 'download-data-${downloadId.value}')) {
-        break;
+    if (downloadId.value.isNotEmpty) {
+      await bind.mainSetCommon(
+          key: 'cancel-downloader', value: downloadId.value);
+      for (int i = 0; i < 10; i++) {
+        await Future.delayed(const Duration(milliseconds: 300));
+        if ('error:Downloader not found' ==
+            await bind.mainGetCommon(
+                key: 'download-data-${downloadId.value}')) {
+          break;
+        }
       }
     }
   }
 
+  final verifiedUrl = ValueNotifier<String?>(null);
+
   gFFI.dialogManager.dismissAll();
   gFFI.dialogManager.show((setState, close, context) {
+    final accent = PdTokens.accent(context);
     return CustomAlertDialog(
-      title: Text(translate('Downloading update')),
-      content: ParsideskUpdateProgress(url, downloadId, onCanceled)
-          .marginSymmetric(horizontal: 8)
-          .paddingOnly(top: 12),
+      title: ValueListenableBuilder<String>(
+        valueListenable: stage,
+        builder: (context, currentStage, _) {
+          final isInstalling = currentStage == 'installing';
+          final titleKey = currentStage == 'preparing'
+              ? 'Preparing for installation ...'
+              : isInstalling
+                  ? 'Installing update'
+                  : 'Downloading update';
+          return Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  isInstalling
+                      ? Icons.install_desktop_rounded
+                      : Icons.system_update_alt_rounded,
+                  color: accent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(translate(titleKey))),
+            ],
+          );
+        },
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 320, maxWidth: 400),
+        child: ValueListenableBuilder<String?>(
+          valueListenable: verifiedUrl,
+          builder: (context, url, _) {
+            if (url == null) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    minHeight: 10,
+                    backgroundColor: accent.withOpacity(0.12),
+                    valueColor: AlwaysStoppedAnimation<Color>(accent),
+                  ),
+                ),
+              );
+            }
+            return ParsideskUpdateProgress(
+              url,
+              downloadId,
+              onCanceled,
+              onStageChanged: (s) {
+                if (stage.value != s) stage.value = s;
+              },
+            ).paddingOnly(top: 8);
+          },
+        ),
+      ),
       actions: [
-        dialogButton('Cancel', onPressed: () async {
-          await cancel();
-          close();
-        }, isOutline: true),
+        ValueListenableBuilder<String>(
+          valueListenable: stage,
+          builder: (context, currentStage, _) {
+            if (currentStage == 'installing') {
+              return const SizedBox.shrink();
+            }
+            return dialogButton('Cancel', onPressed: () async {
+              await cancel();
+              close();
+            }, isOutline: true);
+          },
+        ),
       ],
       onCancel: () async {
+        if (stage.value == 'installing') return;
         await cancel();
         close();
       },
     );
   });
+
+  final String url;
+  try {
+    url = await bind.mainGetCommon(key: 'parsidesk-verified-download-url');
+  } catch (e) {
+    if (!userClosed) _showParsideskUpdateError(e.toString());
+    return;
+  }
+  if (userClosed) return;
+  if (url.isEmpty || url.startsWith('error:')) {
+    _showParsideskUpdateError(url.replaceFirst('error:', ''));
+    return;
+  }
+  stage.value = 'downloading';
+  verifiedUrl.value = url;
 }
 
 void _showParsideskUpdateError(String error) {
@@ -141,25 +321,38 @@ void _showParsideskUpdateError(String error) {
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
       title: Row(children: [
-        Icon(Icons.error_outline, color: PdTokens.danger(context)),
+        Icon(Icons.error_outline_rounded, color: PdTokens.danger(context)),
         const SizedBox(width: 10),
         Expanded(child: Text(translate('Error'))),
       ]),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(translate(
-              'The update could not be completed. Retry or download it from the website.')),
-          if (error.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            SelectionArea(
-              child: Text(error,
-                  style: TextStyle(
-                      fontSize: 12, color: PdTokens.muted(context))),
-            ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(translate(
+                'The update could not be completed. Retry or download it from the website.')),
+            if (error.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: PdTokens.subtle(context),
+                  borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
+                  border: Border.all(color: PdTokens.border(context)),
+                ),
+                child: SelectionArea(
+                  child: Text(error,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                          fontSize: 12, color: PdTokens.muted(context))),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         dialogButton('Download', onPressed: () {
@@ -177,7 +370,7 @@ void _showParsideskUpdateError(String error) {
   });
 }
 
-/// A small, elegant card that remains on the home page until the app updates.
+/// A compact, theme-aware card that remains on the home page until updated.
 class ParsideskUpdateCard extends StatelessWidget {
   final String updateUrl;
   const ParsideskUpdateCard({Key? key, required this.updateUrl})
@@ -186,17 +379,17 @@ class ParsideskUpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final version = bind.mainGetNewVersion();
-    final isWide = isDesktop || isWebDesktop;
     final accent = PdTokens.accent(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final secondary =
-        PdTokens.isPardis(context) ? const Color(0xFFB8925A) : _kCyan;
+        PdTokens.isPardis(context) ? _pardisGold(context) : _kCyan;
     final icon = Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: accent.withOpacity(0.14),
+        color: accent.withOpacity(dark ? 0.18 : 0.14),
         shape: BoxShape.circle,
       ),
-      child: Icon(Icons.system_update_alt, color: accent, size: 22),
+      child: Icon(Icons.system_update_alt_rounded, color: accent, size: 20),
     );
     final text = Column(
       mainAxisSize: MainAxisSize.min,
@@ -208,13 +401,14 @@ class ParsideskUpdateCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(translate('Update available'),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+                style: const TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w700)),
             if (version.isNotEmpty)
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.14),
+                  color: accent.withOpacity(dark ? 0.18 : 0.14),
                   borderRadius: BorderRadius.circular(PdTokens.radiusPill),
                 ),
                 child: Text(
@@ -233,7 +427,7 @@ class ParsideskUpdateCard extends StatelessWidget {
         const SizedBox(height: 3),
         Text(
           translate('A new version is available.'),
-          style: Theme.of(context).textTheme.bodySmall,
+          style: TextStyle(fontSize: 12, color: PdTokens.muted(context)),
         ),
       ],
     );
@@ -241,46 +435,56 @@ class ParsideskUpdateCard extends StatelessWidget {
       onPressed: () => startParsideskUpdate(),
       style: ElevatedButton.styleFrom(
         elevation: 0,
-        backgroundColor: accent,
+        backgroundColor: _pardisButtonFill(context),
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(PdTokens.radiusSmall)),
+            borderRadius: BorderRadius.circular(PdTokens.radiusControl)),
       ),
       child: Text(translate('Update now')),
     );
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          accent.withOpacity(0.08),
-          secondary.withOpacity(0.10),
-        ]),
-        borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
-        border: Border.all(color: accent.withOpacity(0.32)),
-      ),
-      child: isWide
-          ? Row(children: [
-              icon,
-              const SizedBox(width: 14),
-              Expanded(child: text),
-              const SizedBox(width: 10),
-              button,
-            ])
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  icon,
-                  const SizedBox(width: 14),
-                  Expanded(child: text),
-                ]),
-                const SizedBox(height: 12),
-                SizedBox(width: double.infinity, child: button),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 340;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [
+                accent.withOpacity(dark ? 0.12 : 0.08),
+                secondary.withOpacity(dark ? 0.10 : 0.10),
               ],
             ),
+            borderRadius: BorderRadius.circular(PdTokens.cardRadius(context)),
+            border: Border.all(
+                color: accent.withOpacity(dark ? 0.34 : 0.30)),
+          ),
+          child: isWide
+              ? Row(children: [
+                  icon,
+                  const SizedBox(width: 12),
+                  Expanded(child: text),
+                  const SizedBox(width: 10),
+                  button,
+                ])
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      icon,
+                      const SizedBox(width: 12),
+                      Expanded(child: text),
+                    ]),
+                    const SizedBox(height: 11),
+                    SizedBox(width: double.infinity, child: button),
+                  ],
+                ),
+        );
+      },
     );
   }
 }
@@ -289,9 +493,10 @@ class ParsideskUpdateProgress extends StatefulWidget {
   final String downloadUrl;
   final SimpleWrapper downloadId;
   final SimpleWrapper onCanceled;
+  final ValueChanged<String>? onStageChanged;
   const ParsideskUpdateProgress(
       this.downloadUrl, this.downloadId, this.onCanceled,
-      {Key? key})
+      {Key? key, this.onStageChanged})
       : super(key: key);
 
   @override
@@ -368,6 +573,7 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
           _cancelQueryTimer();
           bind.mainSetCommon(
               key: 'remove-downloader', value: widget.downloadId.value);
+          widget.onStageChanged?.call('installing');
           setState(() => _installing = true);
           _install();
           return;
@@ -387,7 +593,10 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
   Future<void> _install() async {
     platformFFI.registerEventHandler(_kInstallEvent, _kInstallEvent,
         (evt) async {
-      if (evt.containsKey('error')) {
+      if (evt['cancelled'] == 'true') {
+        _cancelQueryTimer();
+        gFFI.dialogManager.dismissAll();
+      } else if (evt.containsKey('error')) {
         _onError(evt['error'] as String);
       }
     }, replace: true);
@@ -412,7 +621,7 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
 
   String _sizeText() {
     if (_totalSize == null || _totalSize == 0) return '';
-    final mb = 1048576.0;
+    const mb = 1048576.0;
     return '${(_downloadedSize / mb).toStringAsFixed(1)} / '
         '${(_totalSize! / mb).toStringAsFixed(1)} MB';
   }
@@ -421,26 +630,29 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
   Widget build(BuildContext context) {
     final fraction = _fraction;
     final accent = PdTokens.accent(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final secondary =
-        PdTokens.isPardis(context) ? const Color(0xFFB8925A) : _kCyan;
+        PdTokens.isPardis(context) ? _pardisGold(context) : _kCyan;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: SizedBox(
-            height: 14,
+            height: 12,
             child: Stack(children: [
-              Container(color: accent.withOpacity(0.12)),
+              Container(color: accent.withOpacity(dark ? 0.18 : 0.12)),
               if (fraction == null)
                 LinearProgressIndicator(
-                  minHeight: 14,
+                  minHeight: 12,
                   backgroundColor: Colors.transparent,
                   valueColor: AlwaysStoppedAnimation<Color>(accent),
                 )
               else
-                FractionallySizedBox(
+                AnimatedFractionallySizedBox(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
                   alignment: AlignmentDirectional.centerStart,
                   widthFactor: fraction,
                   child: Container(
@@ -460,19 +672,46 @@ class _ParsideskUpdateProgressState extends State<ParsideskUpdateProgress> {
               fraction == null
                   ? translate('Installing update')
                   : '${(fraction * 100).floor()}%',
-              style: TextStyle(color: accent, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: accent,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
-            Text(_sizeText(),
-                style:
-                    TextStyle(fontSize: 12, color: PdTokens.muted(context))),
+            Text(
+              _sizeText(),
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontSize: 12,
+                color: PdTokens.muted(context),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
         ),
         if (fraction == null) ...[
-          const SizedBox(height: 8),
-          Text(
-            translate(
-                'The app will restart automatically to finish installing.'),
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: accent.withOpacity(dark ? 0.14 : 0.08),
+              borderRadius: BorderRadius.circular(PdTokens.radiusSmall),
+              border: Border.all(color: accent.withOpacity(0.24)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 16, color: accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    translate(
+                        'The app will restart automatically to finish installing.'),
+                    style: TextStyle(
+                        fontSize: 12, color: PdTokens.body(context).color),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ],

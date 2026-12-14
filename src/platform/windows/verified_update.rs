@@ -61,14 +61,12 @@ fn launch_verified_update(
 ) -> ResultType<()> {
     match extension {
         "exe" => {
-            if let Err(err) = launch_verified_exe(update_path, expected_sha256) {
-                bail!("Failed to run the update exe: {}", err);
-            }
+            launch_verified_exe(update_path, expected_sha256)
+                .map_err(|err| err.context("Failed to run the update exe"))?;
         }
         "msi" => {
-            if let Err(err) = install_verified_msi(update_path, expected_sha256, false) {
-                bail!("Failed to run the update msi: {}", err);
-            }
+            install_verified_msi(update_path, expected_sha256, false)
+                .map_err(|err| err.context("Failed to run the update msi"))?;
         }
         _ => bail!("Unsupported update file format: {}", update_path),
     }

@@ -13,6 +13,7 @@ class _TestBinding extends Fake implements RustdeskImpl {
   final Map<String, String> localOptions = {};
   final Map<String, String> options = {};
   int statusNum = 1;
+  bool installedLowerVersion = false;
 
   @override
   String translate(
@@ -54,6 +55,9 @@ class _TestBinding extends Fake implements RustdeskImpl {
 
   @override
   bool mainIsInstalled({dynamic hint}) => false;
+
+  @override
+  bool mainIsInstalledLowerVersion({dynamic hint}) => installedLowerVersion;
 }
 
 void main() {
@@ -62,11 +66,13 @@ void main() {
   setUp(() {
     binding = _TestBinding();
     platformFFI.setBindingForTesting(binding);
+    ServiceAutoConnectGuard.resetForTesting();
     ParsipolServerPing.resetForTesting();
     stateGlobal.svcStatus.value = SvcStatus.notReady;
   });
 
   tearDown(() {
+    ServiceAutoConnectGuard.resetForTesting();
     ParsipolServerPing.resetForTesting();
   });
 
@@ -84,29 +90,14 @@ void main() {
     expect(binding.options[kOptionStopService], 'Y');
   });
 
-  test('ServiceAutoConnectGuard retries after 3 unhealthy ticks with cooldown',
+  test(
+      'ServiceAutoConnectGuard retries only when stopped after 3 ticks with cooldown',
       () {
     final guard = ServiceAutoConnectGuard();
     final t0 = DateTime(2026, 12, 14, 12, 0, 0);
 
-    expect(
-        guard.shouldRetry(stopped: false, status: SvcStatus.notReady, now: t0),
-        isFalse);
-    expect(
-        guard.shouldRetry(
-            stopped: false,
-            status: SvcStatus.notReady,
-            now: t0.add(const Duration(seconds: 1))),
-        isFalse);
-    expect(
-        guard.shouldRetry(
-            stopped: false,
-            status: SvcStatus.notReady,
-            now: t0.add(const Duration(seconds: 2))),
-        isTrue);
-
-    // Cooldown prevents immediate retry even after 3 more ticks.
-    for (var i = 3; i <= 6; i++) {
+    // Never triggers install_service/relaunch when !stopped (e.g. temporarily offline).
+    for (var i = 0; i < 6; i++) {
       expect(
           guard.shouldRetry(
               stopped: false,
@@ -115,13 +106,61 @@ void main() {
           isFalse);
     }
 
+    // When stopped == true, retries after 3 ticks.
+    expect(
+        guard.shouldRetry(stopped: true, status: SvcStatus.notReady, now: t0),
+        isFalse);
+    expect(
+        guard.shouldRetry(
+            stopped: true,
+            status: SvcStatus.notReady,
+            now: t0.add(const Duration(seconds: 1))),
+        isFalse);
+    expect(
+        guard.shouldRetry(
+            stopped: true,
+            status: SvcStatus.notReady,
+            now: t0.add(const Duration(seconds: 2))),
+        isTrue);
+
+    // Cooldown prevents immediate retry even after 3 more ticks.
+    for (var i = 3; i <= 6; i++) {
+      expect(
+          guard.shouldRetry(
+              stopped: true,
+              status: SvcStatus.notReady,
+              now: t0.add(Duration(seconds: i))),
+          isFalse);
+    }
+
     // After 15s cooldown, retries again.
     expect(
         guard.shouldRetry(
-            stopped: false,
+            stopped: true,
             status: SvcStatus.notReady,
             now: t0.add(const Duration(seconds: 20))),
         isTrue);
+  });
+
+  test(
+      'ServiceAutoConnectGuard does not touch stop-service during portable/upgrade installer sessions',
+      () async {
+    ServiceAutoConnectGuard.portableOrUpgradeOverride = () => true;
+    binding.options[kOptionStopService] = 'Y';
+
+    await ServiceAutoConnectGuard.enforceOnStartup();
+    expect(binding.options[kOptionStopService], 'Y');
+
+    final guard = ServiceAutoConnectGuard();
+    final t0 = DateTime(2026, 12, 14, 12, 0, 0);
+    for (var i = 0; i < 6; i++) {
+      expect(
+          guard.shouldRetry(
+              stopped: true,
+              status: SvcStatus.notReady,
+              now: t0.add(Duration(seconds: i))),
+          isFalse);
+    }
   });
 
   test('ParsipolServerPing measures strictly once per session', () async {

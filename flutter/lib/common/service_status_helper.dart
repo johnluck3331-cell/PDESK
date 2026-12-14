@@ -13,9 +13,37 @@ const String kLocalOptionAutoConnectService = 'auto-connect-service';
 class ServiceAutoConnectGuard {
   static const int _unhealthyThreshold = 3;
   static const Duration _retryCooldown = Duration(seconds: 15);
+  static bool Function()? portableOrUpgradeOverride;
 
   int _unhealthyTicks = 0;
   DateTime? _lastRetryAt;
+
+  static void resetForTesting() {
+    portableOrUpgradeOverride = null;
+  }
+
+  /// True when running from the self-extracting Setup/portable wrapper or as a
+  /// newer binary while an older version is installed on Windows. In that state
+  /// touching `stop-service` on Windows would invoke `install_service()` on the
+  /// old installed executable, killing this installer window and relaunching
+  /// the old version.
+  static bool isPortableOrUpgradeSession() {
+    if (portableOrUpgradeOverride != null) {
+      return portableOrUpgradeOverride!();
+    }
+    if (isWeb) return false;
+    if ((Platform.environment['RUSTDESK_APPNAME'] ?? '').isNotEmpty) {
+      return true;
+    }
+    if (isWindows) {
+      try {
+        if (bind.mainIsInstalledLowerVersion()) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
 
   static bool isEnabled() {
     try {
@@ -35,7 +63,7 @@ class ServiceAutoConnectGuard {
   }
 
   static Future<void> enforceOnStartup() async {
-    if (!isEnabled() || isWeb) return;
+    if (!isEnabled() || isWeb || isPortableOrUpgradeSession()) return;
     try {
       if (bind.isOutgoingOnly()) return;
       if (bind.mainGetOptionSync(key: kOptionStopService) == 'Y') {
@@ -49,7 +77,7 @@ class ServiceAutoConnectGuard {
     required SvcStatus status,
     DateTime? now,
   }) {
-    if (!isEnabled() || isWeb) {
+    if (!isEnabled() || isWeb || isPortableOrUpgradeSession()) {
       _unhealthyTicks = 0;
       return false;
     }
@@ -60,11 +88,12 @@ class ServiceAutoConnectGuard {
       }
     } catch (_) {}
 
-    if (!stopped && status == SvcStatus.ready) {
+    // Only invoke start_service when the service is actually stopped
+    // (stop-service == 'Y'). When !stopped and status is notReady/connecting,
+    // Rust's RendezvousMediator reconnects automatically without triggering
+    // install_service() (which elevates, kills, and relaunches the app).
+    if (!stopped) {
       _unhealthyTicks = 0;
-      return false;
-    }
-    if (!stopped && status == SvcStatus.connecting) {
       return false;
     }
 

@@ -3048,7 +3048,7 @@ class ParsiDeskAboutView extends StatelessWidget {
                               Text(
                                 'ساخته‌شده توسط پارسیپل',
                                 style: TextStyle(
-                                  fontFamily: 'Shabnam',
+                                  fontFamily: MyTheme.appFontFamily,
                                   fontSize: 12.5,
                                   color: Colors.white.withOpacity(0.86),
                                 ),
@@ -3153,7 +3153,7 @@ class ParsiDeskAboutView extends StatelessWidget {
                       border: Border.all(color: gold.withOpacity(0.35)),
                     ),
                     child: Text(
-                      'v1.7',
+                      'v1.8',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                         fontSize: 11.5,

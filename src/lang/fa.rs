@@ -1077,5 +1077,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("One-tap ticket category tags and sound alerts for new support requests", "برچسب‌های دسته‌بندی سریع پس از پایان نشست و هشدار صوتی درخواست‌های جدید"),
         ("Automatic Parsipol dedicated server connection with live latency indicator", "اتصال خودکار به سرور اختصاصی پارسیپل همراه با نمایش پینگ لحظه‌ای"),
         ("Live staff and lab announcements plus real-time system health monitoring", "ارسال اطلاعیه‌های زنده برای کارکنان و آزمایشگاه‌ها و پایش سلامت سیستم"),
+        ("Updated successfully!", "به‌روزرسانی با موفقیت انجام شد!"),
+        ("Update failed!", "به‌روزرسانی انجام نشد!"),
     ].iter().cloned().collect();
 }

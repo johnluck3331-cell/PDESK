@@ -271,6 +271,21 @@ fn execute(path: PathBuf, args: Vec<String>, _ui: bool) {
     }
 }
 
+fn is_auto_setup_exe(arg_exe: &str) -> bool {
+    let normalized = arg_exe.replace('\\', "/");
+    let Some(name) = Path::new(&normalized)
+        .file_name()
+        .and_then(|s| s.to_str())
+    else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    lower.contains("setup")
+        && lower.ends_with(".exe")
+        && !lower.contains("no-install")
+        && !lower.contains("noinstall")
+}
+
 fn main() -> Result<(), String> {
     let mut args = Vec::new();
     let mut arg_exe = Default::default();
@@ -284,6 +299,7 @@ fn main() -> Result<(), String> {
         i += 1;
     }
     let click_setup = args.is_empty() && arg_exe.to_lowercase().ends_with("install.exe");
+    let auto_setup = cfg!(windows) && args.is_empty() && is_auto_setup_exe(&arg_exe);
     #[cfg(windows)]
     let quick_support = args.is_empty() && win::is_quick_support_exe(&arg_exe);
     #[cfg(not(windows))]
@@ -301,11 +317,13 @@ fn main() -> Result<(), String> {
     if let Some(exe) = setup(
         reader,
         None,
-        click_setup || args.contains(&"--silent-install".to_owned()),
+        click_setup || auto_setup || args.contains(&"--silent-install".to_owned()),
         &args,
         &mut ui,
     ) {
-        if click_setup {
+        if auto_setup {
+            args = vec!["--auto-install".to_owned()];
+        } else if click_setup {
             args = vec!["--install".to_owned()];
         } else if quick_support {
             args = vec!["--quick_support".to_owned()];
@@ -400,5 +418,17 @@ mod meta_tests {
         assert_eq!(resolve_within(base, "C:\\Windows\\System32\\x.dll"), None);
         assert_eq!(resolve_within(base, "."), None);
         assert_eq!(resolve_within(base, ""), None);
+    }
+
+    #[test]
+    fn auto_setup_exe_detection() {
+        assert!(is_auto_setup_exe("ParsiDesk-Setup-1.8.0-x86_64.exe"));
+        assert!(is_auto_setup_exe(
+            r"C:\Users\User\Downloads\ParsiDesk-Setup-1.8.0-win7-x86-x64.exe"
+        ));
+        assert!(!is_auto_setup_exe("ParsiDesk.exe"));
+        assert!(!is_auto_setup_exe("ParsiDesk-portable.exe"));
+        assert!(!is_auto_setup_exe("ParsiDesk-Setup-no-install.exe"));
+        assert!(!is_auto_setup_exe("ParsiDesk-Setup-noinstall.exe"));
     }
 }

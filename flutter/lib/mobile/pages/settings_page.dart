@@ -1278,7 +1278,7 @@ void showAbout(OverlayDialogManager dialogManager) async {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      'v1.7',
+                      'v1.8',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                         fontSize: 11,

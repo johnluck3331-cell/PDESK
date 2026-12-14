@@ -148,7 +148,7 @@ void main() {
     expect(find.text('0021'), findsOneWidget);
     final name = tester.widget<Text>(find.text('پارسه تهران'));
     expect(name.textDirection, TextDirection.rtl);
-    expect(name.style?.fontFamily, 'Shabnam');
+    expect(name.style?.fontFamily, 'Vazirmatn');
   });
 
   testWidgets('lab pane shows Shabnam support summary when lab_stats is enabled',
@@ -181,9 +181,9 @@ void main() {
       expect(find.text('Support sessions'), findsOneWidget);
       expect(find.text('Total support time'), findsOneWidget);
       final title = tester.widget<Text>(find.text('Parsipol support summary'));
-      expect(title.style?.fontFamily, 'Shabnam');
+      expect(title.style?.fontFamily, 'Vazirmatn');
       final count = tester.widget<Text>(find.text('14'));
-      expect(count.style?.fontFamily, 'Shabnam');
+      expect(count.style?.fontFamily, 'Vazirmatn');
       expect(tester.takeException(), isNull);
     }, () => MockClient((request) async {
           if (request.url.path == '/help/api/lab/stats') {
@@ -231,5 +231,85 @@ void main() {
     }, () => MockClient((request) async {
           return http.Response('{"ok":false,"error":"disabled"}', 403);
         }));
+  });
+
+  testWidgets(
+      'lab support summary renders full duration, date, and empty state without ellipsis',
+      (tester) async {
+    platformFFI.setBindingForTesting(_Binding());
+    final previousName = StaffAuth.labName;
+    final previousId = StaffAuth.labId;
+    addTearDown(() {
+      StaffAuth.labName = previousName;
+      StaffAuth.labId = previousId;
+    });
+    StaffAuth.labName = 'پارسه تهران';
+    StaffAuth.labId = '0021';
+
+    final scenarios = [
+      (
+        size: const Size(900, 760),
+        theme: MyTheme.pardisTheme,
+        payload: {
+          'ok': true,
+          'lab_id': 21,
+          'total_sessions': 27,
+          'solved_sessions': 27,
+          'total_duration_sec': 42540,
+          'month_sessions': 22,
+          'month_duration_sec': 30000,
+          'last_support_at': '2026-12-14T10:00:00Z',
+        },
+        expectedValueSubstr: '49',
+      ),
+      (
+        size: const Size(360, 760),
+        theme: MyTheme.pardisDarkTheme,
+        payload: {
+          'ok': true,
+          'lab_id': 21,
+          'total_sessions': 0,
+          'solved_sessions': 0,
+          'total_duration_sec': 0,
+          'month_sessions': 0,
+          'month_duration_sec': 0,
+          'last_support_at': null,
+        },
+        expectedValueSubstr: 'No sessions yet',
+      ),
+    ];
+
+    for (final s in scenarios) {
+      tester.view.physicalSize = s.size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await http.runWithClient(() async {
+        await tester.pumpWidget(MaterialApp(
+          theme: s.theme,
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(body: LabNamePane()),
+          ),
+        ));
+        await tester.pumpAndSettle();
+
+        final valWidget =
+            tester.widget<Text>(find.textContaining(s.expectedValueSubstr));
+        expect(valWidget.overflow, isNull);
+        expect(valWidget.softWrap, isTrue);
+        expect(tester.takeException(), isNull);
+      }, () => MockClient((request) async {
+            if (request.url.path == '/help/api/lab/stats') {
+              return http.Response(
+                jsonEncode(s.payload),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            return http.Response('{"ok":false}', 404);
+          }));
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 }

@@ -175,7 +175,7 @@ class _LabNamePaneState extends State<LabNamePane> {
         const SizedBox(height: 20),
         Text(translate('Lab device'),
             style: TextStyle(
-                fontFamily: 'Shabnam',
+                fontFamily: MyTheme.appFontFamily,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.6,
@@ -186,7 +186,7 @@ class _LabNamePaneState extends State<LabNamePane> {
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
           style: TextStyle(
-              fontFamily: 'Shabnam',
+              fontFamily: MyTheme.appFontFamily,
               fontSize: 34,
               fontWeight: FontWeight.w700,
               height: 1.5,
@@ -221,7 +221,7 @@ class _LabNamePaneState extends State<LabNamePane> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(translate('Lab ID'),
                     style: TextStyle(
-                        fontFamily: 'Shabnam', fontSize: 12.5, color: muted)),
+                        fontFamily: MyTheme.appFontFamily, fontSize: 12.5, color: muted)),
                 const SizedBox(width: 8),
                 Text(StaffAuth.labId,
                     textDirection: TextDirection.ltr,
@@ -248,7 +248,7 @@ class _LabNamePaneState extends State<LabNamePane> {
               label: Text(
                 translate('Copy support info'),
                 style: const TextStyle(
-                  fontFamily: 'Shabnam',
+                  fontFamily: MyTheme.appFontFamily,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -290,7 +290,7 @@ class _LabNamePaneState extends State<LabNamePane> {
                 child: Text(
                     translate('This device only receives support connections'),
                     style: TextStyle(
-                        fontFamily: 'Shabnam',
+                        fontFamily: MyTheme.appFontFamily,
                         fontSize: 13,
                         height: 1.7,
                         color: muted)),
@@ -304,7 +304,7 @@ class _LabNamePaneState extends State<LabNamePane> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(maxWidth: 500),
           child: pardis
               ? PdCard(
                   padding:
@@ -376,7 +376,7 @@ class _LabSupportSummaryCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontFamily: 'Shabnam',
+                  fontFamily: MyTheme.appFontFamily,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: Theme.of(context).textTheme.bodyMedium?.color,
@@ -392,7 +392,7 @@ class _LabSupportSummaryCard extends StatelessWidget {
               child: Text(
                 translate('Overall'),
                 style: TextStyle(
-                  fontFamily: 'Shabnam',
+                  fontFamily: MyTheme.appFontFamily,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
                   color: gold,
@@ -413,13 +413,14 @@ class _LabSupportSummaryCard extends StatelessWidget {
           ]),
           const SizedBox(height: 12),
           LayoutBuilder(builder: (context, c) {
-            final stacked = c.maxWidth < 290;
+            final stacked = c.maxWidth < 360;
             final tile1 = _LabStatTile(
               icon: Icons.handshake_outlined,
               tint: accent,
               label: translate('Support sessions'),
               value: '$totalSessions',
               caption: sessionsCaption,
+              valueFontSize: 20,
             );
             final tile2 = _LabStatTile(
               icon: Icons.schedule_rounded,
@@ -427,6 +428,8 @@ class _LabSupportSummaryCard extends StatelessWidget {
               label: translate('Total support time'),
               value: timeValue,
               caption: timeCaption,
+              valueFontSize: totalSec > 0 ? 15.5 : 13.5,
+              mutedValue: totalSec <= 0,
             );
             if (stacked) {
               return Column(
@@ -434,13 +437,15 @@ class _LabSupportSummaryCard extends StatelessWidget {
                 children: [tile1, const SizedBox(height: 8), tile2],
               );
             }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: tile1),
-                const SizedBox(width: 10),
-                Expanded(child: tile2),
-              ],
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 4, child: tile1),
+                  const SizedBox(width: 10),
+                  Expanded(flex: 7, child: tile2),
+                ],
+              ),
             );
           }),
         ],
@@ -455,6 +460,8 @@ class _LabStatTile extends StatelessWidget {
   final String label;
   final String value;
   final String caption;
+  final double valueFontSize;
+  final bool mutedValue;
 
   const _LabStatTile({
     required this.icon,
@@ -462,6 +469,8 @@ class _LabStatTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.caption,
+    this.valueFontSize = 18,
+    this.mutedValue = false,
   });
 
   @override
@@ -483,12 +492,13 @@ class _LabStatTile extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                softWrap: true,
                 style: TextStyle(
-                  fontFamily: 'Shabnam',
+                  fontFamily: MyTheme.appFontFamily,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
+                  height: 1.35,
                   color: muted,
                 ),
               ),
@@ -497,24 +507,26 @@ class _LabStatTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+            softWrap: true,
             style: TextStyle(
-              fontFamily: 'Shabnam',
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: tint,
+              fontFamily: MyTheme.appFontFamily,
+              fontSize: valueFontSize,
+              fontWeight: mutedValue ? FontWeight.w600 : FontWeight.w700,
+              height: 1.4,
+              color: mutedValue ? muted : tint,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+            softWrap: true,
             style: TextStyle(
-              fontFamily: 'Shabnam',
-              fontSize: 10.5,
+              fontFamily: MyTheme.appFontFamily,
+              fontSize: 11,
+              height: 1.45,
               color: muted,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

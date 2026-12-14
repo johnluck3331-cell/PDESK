@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:flutter_hbb/common/service_status_helper.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
@@ -69,8 +70,10 @@ class StaffAuth {
     if (bind.mainGetOptionSync(key: kOptionApproveMode) == 'click') {
       await bind.mainSetOption(key: kOptionApproveMode, value: 'both');
     }
-    // Starting an installed Windows service can relaunch the application.
-    if (bind.mainGetOptionSync(key: kOptionStopService) == 'Y') {
+    // Starting an installed Windows service can relaunch the application;
+    // never do this from a portable/upgrade installer session.
+    if (!ServiceAutoConnectGuard.isPortableOrUpgradeSession() &&
+        bind.mainGetOptionSync(key: kOptionStopService) == 'Y') {
       await bind.mainSetOption(key: kOptionStopService, value: '');
     }
   }

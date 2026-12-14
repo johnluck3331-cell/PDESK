@@ -2019,6 +2019,30 @@ pub fn is_installed() -> bool {
     std::fs::metadata(exe).is_ok()
 }
 
+fn is_same_windows_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    fn normalize(p: &std::path::Path) -> String {
+        let resolved = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let s = resolved.to_string_lossy().replace('/', "\\");
+        s.strip_prefix(r"\\?\")
+            .unwrap_or(&s)
+            .to_ascii_lowercase()
+    }
+    normalize(a) == normalize(b)
+}
+
+/// True only when the current process is actually executing from the installed
+/// executable path (not from a self-extracted Setup/portable binary in %TEMP%).
+pub fn is_running_from_installed_path() -> bool {
+    if std::env::var_os(PORTABLE_APPNAME_RUNTIME_ENV_KEY).is_some() {
+        return false;
+    }
+    let (_, _, _, installed_exe) = get_install_info();
+    match std::env::current_exe() {
+        Ok(current) => is_same_windows_path(&current, std::path::Path::new(&installed_exe)),
+        Err(_) => false,
+    }
+}
+
 pub fn get_reg(name: &str) -> String {
     let (subkey, _, _, _) = get_install_info();
     get_reg_of(&subkey, name)
@@ -3518,7 +3542,34 @@ fn get_directory_size_kb(path: &str) -> u64 {
     total_size / 1024
 }
 
+pub fn is_uac_cancelled(err: &hbb_common::anyhow::Error) -> bool {
+    let cancelled = ::windows::Win32::Foundation::ERROR_CANCELLED.to_hresult();
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<::windows::core::Error>()
+            .is_some_and(|e| e.code() == cancelled)
+    })
+}
+
+/// One-click Setup entrypoint: upgrades an existing installation in place (and
+/// launches the new window + tray) or performs a fresh install with shortcuts
+/// and service startup when ParsiDesk is not yet installed.
+/// Returns `Ok(true)` if an existing installation was upgraded, `Ok(false)` on fresh install.
+pub fn auto_install_or_update() -> ResultType<bool> {
+    if is_installed() {
+        update_me_inner(false, true)?;
+        Ok(true)
+    } else {
+        install_me(get_silent_install_options(None), String::new(), false, false)?;
+        Ok(false)
+    }
+}
+
 pub fn update_me(debug: bool) -> ResultType<()> {
+    update_me_inner(debug, true)
+}
+
+fn update_me_inner(debug: bool, always_launch_ui: bool) -> ResultType<()> {
     let app_name = crate::get_app_name();
     let src_exe = std::env::current_exe()?.to_string_lossy().to_string();
     let (subkey, path, _, exe) = get_install_info();
@@ -3634,11 +3685,12 @@ reg add {subkey} /f /v EstimatedSize /t REG_DWORD /d {size}
     };
 
     let filter = format!(" /FI \"PID ne {}\"", get_current_pid());
-    let restore_service_cmd = if is_service_running {
-        format!("sc start {}", &app_name)
-    } else {
-        "".to_owned()
-    };
+    let restore_service_cmd =
+        if is_service_running || (always_launch_ui && Config::get_option("stop-service") != "Y") {
+            format!("sc start {}", &app_name)
+        } else {
+            "".to_owned()
+        };
 
     // No need to check the install option here, `is_rd_printer_installed` rarely fails.
     let is_printer_installed = remote_printer::is_rd_printer_installed(&app_name).unwrap_or(false);
@@ -3690,12 +3742,24 @@ taskkill /F /IM {app_name}.exe{filter}
         sleep = if debug { "timeout 300" } else { "" },
     );
 
+    let update_succeeded = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let update_succeeded_guard = update_succeeded.clone();
+    let cur_sid = get_current_process_session_id().unwrap_or(0);
     let _restore_session_guard = crate::common::SimpleCallOnReturn {
         b: true,
         f: Box::new(move || {
             let is_root = is_root();
+            let succeeded = update_succeeded_guard.load(Ordering::Relaxed);
             if tray_sessions.is_empty() {
-                log::info!("No tray process found.");
+                if always_launch_ui && succeeded && Config::get_option("stop-service") != "Y" {
+                    if is_root && cur_sid != 0 {
+                        allow_err!(run_exe_in_session(&exe, vec!["--tray"], cur_sid, true));
+                    } else if !is_root {
+                        allow_err!(run_exe_direct(&exe, vec!["--tray"], false));
+                    }
+                } else {
+                    log::info!("No tray process found.");
+                }
             } else {
                 log::info!(
                     "Try to restore the tray process..., sessions: {:?}",
@@ -3724,7 +3788,17 @@ taskkill /F /IM {app_name}.exe{filter}
                 }
             }
             if main_window_sessions.is_empty() {
-                log::info!("No main window process found.");
+                if always_launch_ui && succeeded {
+                    if is_root && cur_sid != 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(2000));
+                        allow_err!(run_exe_in_session(&exe, vec![], cur_sid, true));
+                    } else if !is_root {
+                        std::thread::sleep(std::time::Duration::from_millis(2000));
+                        allow_err!(run_exe_direct(&exe, vec![], false));
+                    }
+                } else {
+                    log::info!("No main window process found.");
+                }
             } else {
                 log::info!("Try to restore the main window process...");
                 std::thread::sleep(std::time::Duration::from_millis(2000));
@@ -3748,6 +3822,7 @@ taskkill /F /IM {app_name}.exe{filter}
     };
 
     run_cmds(cmds, debug, "update")?;
+    update_succeeded.store(true, Ordering::Relaxed);
 
     std::thread::sleep(std::time::Duration::from_millis(2000));
     log::info!("Update completed.");
@@ -5011,5 +5086,35 @@ ProcessId=10136
             arg,
         );
         assert_eq!(pids.len(), 0);
+    }
+
+    #[test]
+    fn test_is_same_windows_path() {
+        use std::path::Path;
+        assert!(super::is_same_windows_path(
+            Path::new(r"C:\Program Files\ParsiDesk\ParsiDesk.exe"),
+            Path::new(r"c:/program files/parsidesk/parsidesk.exe"),
+        ));
+        assert!(super::is_same_windows_path(
+            Path::new(r"\\?\C:\Program Files\ParsiDesk\ParsiDesk.exe"),
+            Path::new(r"C:\Program Files\ParsiDesk\ParsiDesk.exe"),
+        ));
+        assert!(!super::is_same_windows_path(
+            Path::new(r"C:\Users\User\AppData\Local\Temp\parsidesk\ParsiDesk.exe"),
+            Path::new(r"C:\Program Files\ParsiDesk\ParsiDesk.exe"),
+        ));
+    }
+
+    #[test]
+    fn test_is_uac_cancelled_detects_wrapped_error() {
+        let cancelled = ::windows::core::Error::from_hresult(
+            ::windows::Win32::Foundation::ERROR_CANCELLED.to_hresult(),
+        );
+        let wrapped = hbb_common::anyhow::Error::new(cancelled)
+            .context("Failed to run the update exe");
+        assert!(super::is_uac_cancelled(&wrapped));
+
+        let other = hbb_common::anyhow::anyhow!("network timeout");
+        assert!(!super::is_uac_cancelled(&other));
     }
 }

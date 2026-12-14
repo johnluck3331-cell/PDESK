@@ -3049,12 +3049,24 @@ pub fn main_set_common(_key: String, _value: String) {
             );
         } else if _key == "parsidesk-update-me" {
             if let Err(e) = crate::parsidesk_update::install_downloaded(&_value) {
-                let error = format!("Failed to update to new version, {}", e);
-                log::error!("{}", error);
-                let data = HashMap::from([
-                    ("name", "parsidesk-update-me".to_owned()),
-                    ("error", error),
-                ]);
+                #[cfg(target_os = "windows")]
+                let cancelled = crate::platform::windows::is_uac_cancelled(&e);
+                #[cfg(not(target_os = "windows"))]
+                let cancelled = false;
+                let data = if cancelled {
+                    log::info!("ParsiDesk update cancelled by user");
+                    HashMap::from([
+                        ("name", "parsidesk-update-me".to_owned()),
+                        ("cancelled", "true".to_owned()),
+                    ])
+                } else {
+                    let error = format!("Failed to update to new version, {}", e);
+                    log::error!("{}", error);
+                    HashMap::from([
+                        ("name", "parsidesk-update-me".to_owned()),
+                        ("error", error),
+                    ])
+                };
                 let _res = flutter::push_global_event(
                     flutter::APP_TYPE_MAIN,
                     serde_json::ser::to_string(&data).unwrap_or_default(),

@@ -302,6 +302,40 @@ pub fn core_main() -> Option<CoreMainAction> {
                     .show()
                     .ok();
                 return None;
+            } else if args[0] == "--auto-install" {
+                if config::is_disable_installation() {
+                    return None;
+                }
+                match platform::auto_install_or_update() {
+                    Ok(was_update) => {
+                        let text = translate(if was_update {
+                            "Updated successfully!".to_string()
+                        } else {
+                            "Installation Successful!".to_string()
+                        });
+                        Toast::new(Toast::POWERSHELL_APP_ID)
+                            .title(&config::APP_NAME.read().unwrap())
+                            .text1(&text)
+                            .sound(Some(Sound::Default))
+                            .duration(Duration::Short)
+                            .show()
+                            .ok();
+                    }
+                    Err(err) => {
+                        if platform::is_uac_cancelled(&err) {
+                            log::info!("Auto-install cancelled by user");
+                        } else {
+                            log::error!("Auto-install failed: {err:#}");
+                            let heading = translate(if platform::is_installed() {
+                                "Update failed!".to_string()
+                            } else {
+                                "Installation failed!".to_string()
+                            });
+                            platform::windows::message_box(&format!("{heading}\n{err:#}"));
+                        }
+                    }
+                }
+                return None;
             } else if args[0] == "--uninstall-cert" {
                 #[cfg(windows)]
                 hbb_common::allow_err!(crate::platform::windows::uninstall_cert());

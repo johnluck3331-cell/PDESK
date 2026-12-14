@@ -243,7 +243,7 @@ void main() {
             rtl: true, scale: 1.3));
         await tester.pumpAndSettle();
         expect(Theme.of(tester.element(find.text('Parsipol support')))
-            .textTheme.bodyMedium?.fontFamily, 'Shabnam');
+            .textTheme.bodyMedium?.fontFamily, 'Vazirmatn');
         expect(find.text('1'), findsNWidgets(2));
         expect(tester.widget<Text>(find.text('(1234)')).textDirection,
             TextDirection.ltr);
